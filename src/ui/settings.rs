@@ -142,7 +142,7 @@ fn device(s: &Dashboard, p: Style) -> El {
     let tip = "No teste, simule a autenticação por senha e depois afaste o aparelho. \
                A tela real permanece como está.";
     pane = pane.child(p.help(tip));
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let platform = row()
         .center_y()
         .gap(10.)
@@ -150,6 +150,8 @@ fn device(s: &Dashboard, p: Style) -> El {
             copy(
                 if cfg!(windows) {
                     "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado."
+                } else if cfg!(target_os = "macos") {
+                    "macOS · Autorize o Bluetooth no Perto.app. Somente leitura e calibração."
                 } else {
                     "Linux · Bluetooth pelo BlueZ. O bloqueio requer logind e GNOME ou KDE."
                 },
@@ -169,7 +171,7 @@ fn device(s: &Dashboard, p: Style) -> El {
             )
             .disabled(s.handle.is_none() || s.storage != Storage::Ready),
         );
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let platform = {
         let support = "Sem monitor compatível neste sistema. Use a simulação.";
         row()
@@ -187,11 +189,20 @@ fn device(s: &Dashboard, p: Style) -> El {
 }
 
 fn observation(live: &Snapshot, p: Style) -> El {
-    let discovery = "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. \
-                     Endereços privados rotativos não são aceitos. O nome não comprova identidade.";
+    let (heading, discovery) = if cfg!(target_os = "macos") {
+        (
+            "Aparelhos próximos",
+            "O macOS identifica anúncios repetidos pelo identificador local do aparelho. O número vale só para esta observação. O nome não comprova identidade.",
+        )
+    } else {
+        (
+            "Aparelhos pareados",
+            "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. Endereços privados rotativos não são aceitos. O nome não comprova identidade.",
+        )
+    };
     let mut list = col()
         .gap(13.)
-        .child(p.heading("Aparelhos pareados"))
+        .child(p.heading(heading))
         .child(copy(discovery, 13., p.soft).w_full().wrap())
         .child(p.help(live.message));
     if let Some(reason) = live.limitation.filter(|_| live.selected.is_none()) {
@@ -211,7 +222,11 @@ fn observation(live: &Snapshot, p: Style) -> El {
     }
     for device in &live.devices {
         let selected = live.selected.as_ref() == Some(device);
-        let name = format!("{} · {:06X}", device.name, device.id & 0xff_ffff);
+        let name = if cfg!(target_os = "macos") {
+            format!("{} · nº {}", device.name, device.id)
+        } else {
+            format!("{} · {:012X}", device.name, device.id)
+        };
         list = list.child(
             control(
                 row(),
@@ -237,7 +252,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(calibration::consent(live, p).key("device-consent"));
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     if matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(p.button(
             "retry",

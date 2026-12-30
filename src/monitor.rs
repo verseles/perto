@@ -71,7 +71,7 @@ impl Snapshot {
             rssi: None,
             rules,
             phase: Phase::Open,
-            message: "Procurando anúncios de aparelhos pareados…",
+            message: "Procurando sinais Bluetooth estáveis…",
             countdown: None,
             preview: None,
             paused: false,

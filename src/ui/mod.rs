@@ -48,11 +48,11 @@ pub fn run() {
         app.run();
         return;
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let handle = app.handle();
     app.init(move || {
         let state = Dashboard::load();
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let state = {
             let mut state = state;
             state.handle = Some(handle);
@@ -103,7 +103,7 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
     };
     let mut content = col().w_full().max_w(910.).gap(14.);
     if s.storage != Storage::Ready {
-        let warning = match (s.storage, cfg!(windows)) {
+        let warning = match (s.storage, cfg!(any(windows, target_os = "linux"))) {
             (Storage::Invalid, true) => {
                 "Preferências inválidas. Restaure os padrões para permitir o bloqueio real."
             }
@@ -227,6 +227,8 @@ fn navigation(s: &Dashboard, p: Style) -> El {
         } else if s.live.is_some() {
             if cfg!(windows) {
                 "Windows · BLE"
+            } else if cfg!(target_os = "macos") {
+                "macOS · BLE"
             } else {
                 "Linux · BLE"
             }

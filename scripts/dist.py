@@ -136,6 +136,10 @@ def stage(directory, platform, sha):
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version().split("-")[0],
             "CFBundleVersion": version().split("-")[0],
+            "LSMinimumSystemVersion": "11.0",
+            "NSBluetoothAlwaysUsageDescription": (
+                "O Perto usa anúncios Bluetooth para medir seu sinal de proximidade "
+                "somente quando você inicia a observação."),
             "NSHighResolutionCapable": True,
         }
         (dest.parent / "Info.plist").write_bytes(plistlib.dumps(info))
@@ -170,6 +174,8 @@ def verify(archive, platform, sha, extract=None):
                 check(flags & 0o111, "Missing executable bit in app bundle")
                 info = plistlib.loads(zf.read("Perto.app/Contents/Info.plist"))
                 check(info["CFBundleExecutable"] == binary.name, "Invalid bundle executable")
+                check(info.get("NSBluetoothAlwaysUsageDescription", "").strip(),
+                      "Missing CoreBluetooth usage description")
             if extract:
                 zf.extractall(extract)
                 if platform == "macos-aarch64":

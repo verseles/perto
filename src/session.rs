@@ -99,6 +99,7 @@ pub enum Failure {
     Session,
     Identity,
     NoReference,
+    Bundle,
     Lock(LockError),
 }
 
@@ -109,6 +110,7 @@ impl Failure {
             Self::Radio => "Rádio Bluetooth LE desligado ou incompatível.",
             Self::Read => "A leitura Bluetooth foi interrompida. Inicie uma nova observação.",
             Self::Session => "Sessão indisponível. Verifique a sessão local e tente novamente.",
+            Self::Bundle => "Abra o Perto.app para autorizar o acesso ao Bluetooth no macOS.",
             Self::NoReference => {
                 "Nenhum aparelho pareado com endereço público estável. Use a simulação."
             }
