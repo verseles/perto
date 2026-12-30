@@ -115,6 +115,7 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
         };
         content = content.child(
             row()
+                .key("storage-warning")
                 .center_y()
                 .gap(10.)
                 .padding(12.)
@@ -139,7 +140,7 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
         .px(if p.compact { 22. } else { 36. })
         .py(if p.compact { 18. } else { 26. })
         .center_y()
-        .child(content.child(body));
+        .child(content.child(body.key("screen-content")));
     let frame = if p.compact { col() } else { row() };
     frame
         .key("window")

@@ -70,7 +70,11 @@ impl Dashboard {
     }
 
     pub fn load() -> Self {
-        match preferences::location() {
+        Self::load_at(preferences::location())
+    }
+
+    pub(super) fn load_at(path: Option<PathBuf>) -> Self {
+        match path {
             Some(path) => match preferences::load(&path) {
                 Ok(prefs) => Self::new(prefs, Some(path), Storage::Ready),
                 Err(_) => Self::new(Preferences::default(), Some(path), Storage::Invalid),
@@ -200,6 +204,10 @@ impl Dashboard {
             }
             Intent::Restore => {
                 self.stop_worker();
+                if self.path.is_none() {
+                    self.storage = Storage::Failed;
+                    return;
+                }
                 self.storage = Storage::Ready;
                 self.prefs = Preferences::default();
                 self.sim = Simulator::new(self.prefs.example, self.prefs.rules);

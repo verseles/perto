@@ -168,3 +168,39 @@ fn wrong_shortcuts_do_not_activate_the_replacement_password_button() {
     press(&mut rt, Key::Text("p".into()));
     assert_eq!(rt.state.sim.policy().phase(), Phase::Open);
 }
+
+#[test]
+fn recovery_requires_an_explicit_click_and_a_writable_location() {
+    use perto::preferences;
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    fs::write(&path, b"invalid").unwrap();
+    let mut rt = runtime(SIZE, false);
+    rt.update(|s, _| *s = Dashboard::load_at(Some(path.clone())));
+    rt.frame(1. / 60.);
+    assert!(rt.state.storage == Storage::Invalid);
+    assert!(rt.state.live.is_none());
+    click(&mut rt, "device-phone");
+    assert_eq!(fs::read(&path).unwrap(), b"invalid");
+    click(&mut rt, "restore");
+    assert!(rt.state.storage == Storage::Ready);
+    assert_eq!(
+        preferences::load(&path).unwrap(),
+        preferences::Preferences::default()
+    );
+    click(&mut rt, "device-phone");
+    assert_eq!(preferences::load(&path).unwrap().example, Example::Phone);
+    click(&mut rt, "try-settings");
+    click(&mut rt, "password");
+    assert_eq!(rt.state.sim.policy().phase(), Phase::Open);
+    let restored = Dashboard::load_at(Some(path));
+    assert_eq!(restored.prefs.example, Example::Phone);
+    assert_eq!(restored.sim.policy().phase(), Phase::Password);
+    assert!(restored.live.is_none());
+    rt.update(|s, _| *s = Dashboard::load_at(None));
+    rt.frame(1. / 60.);
+    click(&mut rt, "restore");
+    assert!(rt.state.storage == Storage::Failed);
+    assert!(rt.state.live.is_none());
+}
