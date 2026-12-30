@@ -204,7 +204,7 @@ impl Calibration {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(crate) fn parse_address(value: &str) -> Option<u64> {
     let bytes = value.as_bytes();
     match bytes.len() {

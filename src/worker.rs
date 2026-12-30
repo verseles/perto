@@ -23,7 +23,7 @@ pub(crate) struct QueueState {
 }
 
 impl QueueState {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             running: AtomicBool::new(true),
             pending: AtomicUsize::new(0),

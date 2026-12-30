@@ -142,13 +142,17 @@ fn device(s: &Dashboard, p: Style) -> El {
     let tip = "No teste, simule a autenticação por senha e depois afaste o aparelho. \
                A tela real permanece como está.";
     pane = pane.child(p.help(tip));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let platform = row()
         .center_y()
         .gap(10.)
         .child(
             copy(
-                "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado.",
+                if cfg!(windows) {
+                    "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado."
+                } else {
+                    "Linux · Bluetooth pelo BlueZ. O bloqueio requer logind e GNOME ou KDE."
+                },
                 13.,
                 p.soft,
             )
@@ -165,10 +169,9 @@ fn device(s: &Dashboard, p: Style) -> El {
             )
             .disabled(s.handle.is_none() || s.storage != Storage::Ready),
         );
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let platform = {
-        let support = "Bluetooth e bloqueio real só no Windows x64. \
-                       macOS e Linux oferecem a simulação completa.";
+        let support = "Sem monitor compatível neste sistema. Use a simulação.";
         row()
             .gap(10.)
             .center_y()
@@ -188,9 +191,12 @@ fn observation(live: &Snapshot, p: Style) -> El {
                      Endereços privados rotativos não são aceitos. O nome não comprova identidade.";
     let mut list = col()
         .gap(13.)
-        .child(p.heading("Aparelhos pareados no Windows"))
+        .child(p.heading("Aparelhos pareados"))
         .child(copy(discovery, 13., p.soft).w_full().wrap())
         .child(p.help(live.message));
+    if let Some(reason) = live.limitation.filter(|_| live.selected.is_none()) {
+        list = list.child(p.help(reason.message()).key("limited").role("status"));
+    }
     if live.devices.is_empty() && live.selected.is_none() && live.mode == Mode::Reading {
         list = list.child(
             copy(
@@ -231,7 +237,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(calibration::consent(live, p).key("device-consent"));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(p.button(
             "retry",

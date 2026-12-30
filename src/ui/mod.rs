@@ -48,11 +48,11 @@ pub fn run() {
         app.run();
         return;
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let handle = app.handle();
     app.init(move || {
         let state = Dashboard::load();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let state = {
             let mut state = state;
             state.handle = Some(handle);
@@ -225,7 +225,11 @@ fn navigation(s: &Dashboard, p: Style) -> El {
         let caption = if s.page == Page::Test {
             "Tempo virtual"
         } else if s.live.is_some() {
-            "Windows · BLE"
+            if cfg!(windows) {
+                "Windows · BLE"
+            } else {
+                "Linux · BLE"
+            }
         } else {
             "Sem acesso ao rádio"
         };

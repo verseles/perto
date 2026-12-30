@@ -35,7 +35,7 @@ pub(super) enum Intent {
     Simulate(Action),
     Live(Command),
     Simulation,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     Observe,
 }
 
@@ -56,7 +56,7 @@ pub(super) struct Dashboard {
     pub storage: Storage,
     path: Option<PathBuf>,
     focused: bool,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub handle: Option<rune::AppHandle<Self>>,
     pub(super) live_send: Option<Box<dyn Fn(Command) -> bool + Send + Sync>>,
     generation: u64,
@@ -96,7 +96,7 @@ impl Dashboard {
             live: None,
             calibration: Calibration::default(),
             focused: true,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             handle: None,
             live_send: None,
             generation: 0,
@@ -229,7 +229,7 @@ impl Dashboard {
             }
             Intent::Live(command) => self.live_command(command),
             Intent::Simulation => self.stop_worker(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Intent::Observe => self.observe(),
         }
     }
@@ -254,7 +254,7 @@ impl Dashboard {
         }
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(super) fn accept_snapshot(&mut self, generation: u64, snapshot: Snapshot) -> bool {
         if self.generation != generation {
             return false;
@@ -278,7 +278,7 @@ impl Dashboard {
         true
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn observe(&mut self) {
         use perto::{session::Failure, worker::Worker};
         self.stop_worker();

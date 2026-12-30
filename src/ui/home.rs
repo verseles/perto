@@ -113,7 +113,7 @@ pub(super) fn event(record: Record, p: Style) -> El {
 fn summary(s: &Dashboard, p: Style) -> El {
     let rules = s.rules();
     let (title, back) = if s.live.is_some() {
-        ("Ao voltar", "Autenticação do Windows".to_string())
+        ("Ao voltar", "Autenticação do sistema".to_string())
     } else {
         let text = match rules.mode {
             ReturnMode::Specific => rules.shortcut.map_or("Somente senha".into(), |k| {

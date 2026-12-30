@@ -181,11 +181,17 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
 }
 
 pub(super) fn consent(live: &Snapshot, p: Style) -> El {
+    if let Mode::Unavailable(failure) = live.mode {
+        return p.help(failure.message()).role("status");
+    }
+    if let Some(reason) = live.limitation {
+        return p.help(reason.message()).role("status");
+    }
     let active = live.mode == Mode::Armed;
     let text = if active {
-        "O Windows pode bloquear esta sessão. Minimizar mantém o monitoramento. Fechar o Perto encerra a detecção."
+        "O sistema pode bloquear esta sessão. Minimizar mantém o monitoramento. Fechar o Perto encerra a detecção."
     } else if live.ready {
-        "Ao ativar, o Perto solicitará o bloqueio real se você se afastar ou perder o sinal. Para voltar, autentique-se no Windows."
+        "Ao ativar, o Perto solicitará o bloqueio real se você se afastar ou perder o sinal. Para voltar, autentique-se no sistema."
     } else {
         "Para ativar, conclua as duas medições e mantenha o aparelho perto da mesa. Observe as decisões antes de confirmar."
     };
