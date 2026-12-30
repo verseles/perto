@@ -1,8 +1,12 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#![forbid(unsafe_code)]
+
+mod ui;
+
 fn main() {
-    rune::run(rune::AppSpec::new(
-        "Perto",
-        (1024.0, 720.0),
-        || (),
-        |_, _| rune::text("Perto"),
-    ));
+    if std::env::args_os().any(|arg| arg == "--smoke-test") {
+        ui::smoke();
+        return;
+    }
+    ui::run();
 }
