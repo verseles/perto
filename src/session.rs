@@ -1,6 +1,7 @@
 //! The only capability a real session adapter can be given is a lock request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LockError {
+    Cancelled,
     Denied,
     Failed,
     Timeout,
@@ -9,6 +10,7 @@ pub enum LockError {
 impl LockError {
     pub fn message(self) -> &'static str {
         match self {
+            Self::Cancelled => "Bloqueio cancelado por alteração no monitor. Observe novamente.",
             Self::Denied => "O sistema recusou o bloqueio.",
             Self::Failed => "Falha ao solicitar o bloqueio.",
             Self::Timeout => "O sistema não confirmou o bloqueio.",

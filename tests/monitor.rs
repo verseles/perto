@@ -169,7 +169,12 @@ fn read_error_at_the_deadline_and_a_late_confirmation_never_loop() {
     rig.tick(10);
     assert_eq!(rig.monitor.status().mode, Mode::Unavailable(Failure::Radio));
     assert_eq!(rig.session.requests.get(), 0);
-    for err in [LockError::Failed, LockError::Denied, LockError::Timeout] {
+    for err in [
+        LockError::Cancelled,
+        LockError::Failed,
+        LockError::Denied,
+        LockError::Timeout,
+    ] {
         let mut rig = Rig::armed();
         if err != LockError::Timeout {
             rig.session.error.set(Some(err));

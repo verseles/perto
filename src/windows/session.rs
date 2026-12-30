@@ -6,10 +6,7 @@ use crate::{
 use std::{
     cell::RefCell,
     ptr::{null, null_mut},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
@@ -160,12 +157,15 @@ fn interactive() -> bool {
     }
 }
 
-pub(super) struct Workstation(pub Arc<AtomicBool>);
+pub(super) struct Workstation(pub(super) Arc<super::QueueState>);
 
 impl Session for Workstation {
     fn request_lock(&mut self) -> Result<(), LockError> {
-        if !interactive() || !self.0.load(Ordering::Acquire) {
+        if !interactive() {
             return Err(LockError::Denied);
+        }
+        if !self.0.current() {
+            return Err(LockError::Cancelled);
         }
         // SAFETY: the only call site is the opted-in worker for the local interactive
         // session. A nonzero return is deliberately not considered lock confirmation.
