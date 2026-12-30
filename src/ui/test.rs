@@ -328,6 +328,7 @@ fn hero(sim: &Simulator, p: Style, observing: bool) -> El {
         .fill(p.hero)
         .child(
             glyph(&icons::WAVES, 393., p.wave)
+                .key("proximity-waves")
                 .opacity(0.61)
                 .absolute(cx - 196.5, -96.),
         )

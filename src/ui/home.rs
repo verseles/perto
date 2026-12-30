@@ -256,7 +256,11 @@ fn hero(s: &Dashboard, p: Style) -> El {
             std::f32::consts::FRAC_PI_2,
             [(0., p.hero), (0.43, p.hero), (1., p.glow)],
         )
-        .child(glyph(&icons::WAVES, 520., p.wave).absolute(cx - 260., h / 2. - 260.))
+        .child(
+            glyph(&icons::WAVES, 520., p.wave)
+                .key("proximity-waves")
+                .absolute(cx - 260., h / 2. - 260.),
+        )
         .child(glyph(art, art_size, p.accent).absolute(cx - art_size / 2., (h - art_size) / 2.))
         .child(
             col()

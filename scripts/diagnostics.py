@@ -19,6 +19,28 @@ SCENES = {
 }
 
 
+def descendants(node):
+    yield node
+    for child in node.get("children", []):
+        yield from descendants(child)
+
+
+def check_layout(tree, data, controls):
+    # Rune flagging the deliberately clipped rings is expected. All controls
+    # must fit horizontally even if their viewport needs vertical scrolling.
+    for warning in data["warnings"]:
+        if warning.startswith("overflow:") and "/proximity-waves " not in warning:
+            raise ValueError(f"{tree}: {warning}")
+    accessible = {node.get("key"): node for node in descendants(data["accessibility"])}
+    for key, control in controls.items():
+        x, _, w, h = control["rect"]
+        if x < -0.5 or min(w, h) <= 0 or x + w > data["viewport"][0] + 0.5:
+            raise ValueError(f"{tree}: clipped control {key}")
+        node = accessible.get(key, {})
+        if not node.get("name") or "click" not in node.get("actions", []):
+            raise ValueError(f"{tree}: unnamed or inert accessibility node {key}")
+
+
 def capture(scene, theme, width, height, focus=False):
     name = f"{scene}-{theme}-{width}x{height}" + ("-focus" if focus else "")
     png = OUTPUT / f"{name}.png"
@@ -38,6 +60,7 @@ def capture(scene, theme, width, height, focus=False):
             or SCENES[scene] not in controls or any(not e.get("label") for e in controls.values())
             or (focus and not controls[SCENES[scene]]["focusVisible"])):
         raise ValueError(f"Check {tree} for incorrect size, theme, labels, scene or focus")
+    check_layout(tree, data, controls)
     print(name, flush=True)
 
 
