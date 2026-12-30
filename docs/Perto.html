@@ -1,0 +1,919 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perto · Protótipo interativo</title><style>:root{color-scheme:light dark}html{background:light-dark(#edf0f7,#101219)}body{margin:0;min-height:100svh;padding:clamp(8px,2.4vw,32px);box-sizing:border-box;display:flex;align-items:center;justify-content:center}#perto-ui{max-width:1024px}#perto-ui .pt-frame{box-shadow:0 12px 36px #1c26400c}#perto-ui nav button{font-family:inherit} @media(max-width:440px){body{padding:0}} </style></head><body><div id="perto-ui" lang="pt-BR" aria-label="Perto, aplicativo de proximidade para computador">
+  <div class="pt-frame">
+    <aside class="pt-side">
+      <div class="pt-brand"><span class="pt-mark"><i data-lucide="radio" aria-hidden="true"></i></span>Perto</div>
+      <nav aria-label="Navegação do Perto" class="pt-nav">
+        <button type="button" data-page="home" aria-current="page"><i data-lucide="house" aria-hidden="true"></i><span>Início</span></button>
+        <button type="button" data-page="devices"><i data-lucide="smartphone" aria-hidden="true"></i><span>Dispositivos</span></button>
+        <button type="button" data-page="signal"><i data-lucide="radio" aria-hidden="true"></i><span>Proximidade</span></button>
+        <button type="button" data-page="rules"><i data-lucide="shield-check" aria-hidden="true"></i><span>Regras</span></button>
+        <button type="button" data-page="events"><i data-lucide="history" aria-hidden="true"></i><span>Atividade</span></button>
+        <button type="button" data-page="options"><i data-lucide="settings-2" aria-hidden="true"></i><span>Opções</span></button>
+      </nav>
+      <button type="button" class="pt-setup-link" data-page="setup"><i data-lucide="wand-sparkles" aria-hidden="true"></i>Primeiro uso</button>
+      <div class="pt-sidefoot"><i data-lucide="bluetooth" aria-hidden="true"></i><div><b>Bluetooth ativo</b><small>Demonstração</small></div></div>
+    </aside>
+    <main class="pt-main"></main>
+  </div>
+  <div class="pt-sr" aria-live="polite"></div>
+</div>
+<style>
+#perto-ui {
+  --pt-paper:light-dark(#fff,#15171e);
+  --pt-side:light-dark(#f6f7fb,#1b1e27);
+  --pt-raised:light-dark(#fff,#1c202b);
+  --pt-low:light-dark(#f5f6fa,#232733);
+  --pt-hover:light-dark(#eef0f6,#2a2f3a);
+  --pt-ink:light-dark(#191e31,#f2f4fc);
+  --pt-soft:light-dark(#555f75,#b1bad0);
+  --pt-faint:light-dark(#646e84,#a4adc3);
+  --pt-border:light-dark(#e3e6f0,#313541);
+  --pt-hardline:light-dark(#d4d9e6,#424858);
+  --pt-accent:light-dark(#4554da,#a5afff);
+  --pt-fill:light-dark(#4856df,#6671eb);
+  --pt-glow:light-dark(#7684ff,#8894ff);
+  --pt-lilac:color-mix(in srgb,var(--pt-glow) 13%,var(--pt-paper));
+  --pt-hero:color-mix(in srgb,var(--pt-glow) 9%,var(--pt-paper));
+  --pt-teal:light-dark(#00765e,#66e5c0);
+  --pt-teal-bg:light-dark(#dcf7ed,#123e39);
+  --pt-alert:light-dark(#925110,#fac270);
+  --pt-amber:light-dark(#fff6e5,#372d21);
+  --pt-red:light-dark(#b42b38,#ff8e9c);
+  --pt-radius:16px;
+  --pt-pad:clamp(22px,3.6cqi,38px);
+  --pt-font:Inter,"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  container:perto / inline-size; width:100%; min-width:0;
+  color:var(--pt-ink); font:400 14px/1.46 var(--pt-font);
+  font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased;
+  text-align:left; letter-spacing:normal;
+}
+#perto-ui[data-theme="light"] {color-scheme:light}
+#perto-ui[data-theme="dark"] {color-scheme:dark}
+#perto-ui *,#perto-ui *::before,#perto-ui *::after { box-sizing:border-box }
+#perto-ui :is(h1,h2,h3,p,ol,ul,figure,fieldset) {padding:0;margin:0;border:0;color:inherit;font-family:inherit}
+#perto-ui :is(button,input,select) {font:inherit;color:inherit;letter-spacing:inherit;margin:0;min-width:0;max-width:100%;accent-color:var(--pt-fill)}
+#perto-ui button {border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0;line-height:1.32;text-align:left;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}
+#perto-ui button:disabled {opacity:.5;cursor:default}
+#perto-ui :is(button,label,select,input) {touch-action:manipulation}
+#perto-ui :is([data-lucide],i.lucide,svg.lucide){display:block;flex:0 0 auto;width:17px;height:17px;stroke-width:1.85}
+#perto-ui i[data-lucide] {display:inline-grid;place-items:center;font-style:normal;font-family:"Segoe Fluent Icons","Segoe MDL2 Assets",sans-serif;font-size:16px;line-height:1}
+#perto-ui i[data-lucide]::before {content:"\E946"}
+#perto-ui i[data-lucide="radio"]::before {content:"\E95A"}
+#perto-ui .pt-mark i[data-lucide]::before {content:"\E95A";font-size:22px}
+#perto-ui i[data-lucide="house"]::before {content:"\E80F"}
+#perto-ui i[data-lucide="smartphone"]::before {content:"\E8EA"}
+#perto-ui i[data-lucide="shield-check"]::before {content:"\EA18"}
+#perto-ui i[data-lucide="history"]::before {content:"\E81C"}
+#perto-ui i[data-lucide="settings-2"]::before {content:"\E713"}
+#perto-ui i[data-lucide="wand-sparkles"]::before {content:"\E734"}
+#perto-ui i[data-lucide="bluetooth"]::before,#perto-ui i[data-lucide="bluetooth-off"]::before {content:"\E702"}
+#perto-ui i[data-lucide="signal"]::before {content:"\E701"}
+#perto-ui i[data-lucide="play"]::before {content:"\E768"}
+#perto-ui i[data-lucide="sliders-horizontal"]::before {content:"\E9E9"}
+#perto-ui i[data-lucide="chevron-right"]::before {content:"\E76C";font-size:12px}
+#perto-ui i[data-lucide="chevron-left"]::before {content:"\E76B";font-size:12px}
+#perto-ui i[data-lucide="chevron-down"]::before {content:"\E70D";font-size:12px}
+#perto-ui i[data-lucide="lock"]::before {content:"\E72E"}
+#perto-ui i[data-lucide="lock-open"]::before {content:"\E785"}
+#perto-ui i[data-lucide="key-round"]::before {content:"\E8D7"}
+#perto-ui i[data-lucide="keyboard"]::before {content:"\E765"}
+#perto-ui i[data-lucide="monitor"]::before {content:"\E7F4"}
+#perto-ui i[data-lucide="watch"]::before {content:"\E823"}
+#perto-ui i[data-lucide="headphones"]::before {content:"\E7F6"}
+#perto-ui i[data-lucide="check"]::before,#perto-ui i[data-lucide="circle-check"]::before {content:"\E73E"}
+#perto-ui i[data-lucide="trash-2"]::before {content:"\E74D"}
+#perto-ui i[data-lucide="triangle-alert"]::before {content:"\E7BA"}
+#perto-ui i[data-lucide="footprints"]::before {content:"\E8AB"}
+#perto-ui i[data-lucide="timer"]::before,#perto-ui i[data-lucide="clock"]::before {content:"\E823"}
+#perto-ui i[data-lucide="scan-line"]::before {content:"\E722"}
+#perto-ui i[data-lucide="power"]::before {content:"\E7E8"}
+#perto-ui i[data-lucide="moon"]::before {content:"\E708"}
+#perto-ui i[data-lucide="pause"]::before {content:"\E769"}
+#perto-ui i[data-lucide="hard-drive"]::before {content:"\E88E"}
+#perto-ui i[data-lucide="flask-conical"]::before {content:"\E9D9"}
+#perto-ui .pt-icon.mini i[data-lucide] {font-size:14px}
+#perto-ui .pt-display i[data-lucide] {font-size:29px}
+#perto-ui b,#perto-ui strong {font-weight:600}
+#perto-ui small {display:block;font-size:12px;line-height:1.45;color:var(--pt-soft)}
+#perto-ui .pt-sr {position:absolute;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}
+#perto-ui .pt-frame {display:grid; grid-template-columns:clamp(178px,20.5cqi,212px) minmax(0,1fr); min-height:620px;background:var(--pt-paper);border:1px solid var(--pt-hardline);border-radius:calc(var(--pt-radius) + 3px);overflow:hidden;isolation:isolate}
+#perto-ui .pt-side {background:var(--pt-side);border-right:1px solid var(--pt-border);display:flex;flex-direction:column;padding:0 13px;min-width:0}
+#perto-ui .pt-brand {display:flex;align-items:center;gap:11px;font-size:22px;font-weight:710;letter-spacing:-.85px;margin:27px 10px 31px}
+#perto-ui .pt-mark {width:35px;height:35px;background:linear-gradient(140deg,color-mix(in srgb,var(--pt-fill),white 19%),var(--pt-fill) 65%);color:#fff;border-radius:11px;display:grid;place-items:center;box-shadow:0 3px 9px color-mix(in srgb,var(--pt-fill) 18%,transparent),inset 0 1px 1px #ffffff42}
+#perto-ui .pt-mark [data-lucide]{width:25px;height:25px;stroke-width:2}
+#perto-ui .pt-nav {display:grid;gap:5px}
+#perto-ui .pt-nav button,#perto-ui .pt-setup-link {gap:12px;justify-content:start;font-size:14px;padding:0 13px;height:41px;color:var(--pt-soft);border-radius:10px;font-weight:500}
+#perto-ui .pt-side button:hover {background:var(--pt-hover);color:var(--pt-ink)}
+#perto-ui .pt-side button[aria-current="page"] {color:var(--pt-accent);font-weight:620;background:color-mix(in srgb,var(--pt-glow) 14%,var(--pt-paper))}
+#perto-ui .pt-side button [data-lucide] {width:18px;height:18px}
+#perto-ui .pt-setup-link {margin-top:auto;font-size:13px}
+#perto-ui .pt-sidefoot {display:flex;align-items:center;gap:11px;border-top:1px solid var(--pt-border);padding:20px 7px 23px;margin:12px 5px 0}
+#perto-ui .pt-sidefoot [data-lucide]{color:var(--pt-accent);width:19px;height:19px}
+#perto-ui .pt-sidefoot b {font-size:12.5px;font-weight:570}
+#perto-ui .pt-sidefoot small {font-size:11.5px;color:var(--pt-faint);margin-top:1px}
+#perto-ui .pt-main {min-width:0;display:flex;flex-direction:column;padding:27px var(--pt-pad) 24px;gap:23px}
+#perto-ui .pt-head,#perto-ui .pt-sectiontop,#perto-ui .pt-spread {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+#perto-ui .pt-head {min-height:35px}
+#perto-ui .pt-head h1 {font-size:24px;font-weight:655;line-height:1.23;letter-spacing:-.8px}
+#perto-ui .pt-sectiontop {margin:0 0 11px;min-height:25px}
+#perto-ui h2 {font-size:16px;font-weight:635;line-height:1.35;letter-spacing:-.32px}
+#perto-ui h3 {font-size:14px;font-weight:615;letter-spacing:-.16px;line-height:1.38}
+#perto-ui p {font-size:13.5px;color:var(--pt-soft);line-height:1.51}
+#perto-ui .pt-note {font-size:12.5px;color:var(--pt-soft);line-height:1.52}
+#perto-ui .pt-stack {display:flex;flex-direction:column;gap:13px;min-width:0}
+#perto-ui .pt-stack.tight {gap:6px}
+#perto-ui .pt-tools {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#perto-ui .pt-list {display:grid;grid-template-columns:1fr;min-width:0}
+#perto-ui .pt-button {border:1px solid var(--pt-hardline);border-radius:9px;background:var(--pt-raised);color:var(--pt-ink);box-shadow:0 1px 2px #25295809;padding:9px 14px;min-height:37px;font-size:13px;font-weight:580;letter-spacing:-.05px}
+#perto-ui .pt-button [data-lucide]{width:16px;height:16px;stroke-width:1.95}
+#perto-ui .pt-button:hover:not(:disabled){background:var(--pt-low);box-shadow:0 2px 5px #222a5810}
+#perto-ui .pt-button.primary {border-color:transparent;color:#fff;background:var(--pt-fill);box-shadow:0 2px 4px color-mix(in srgb,var(--pt-fill) 16%,transparent)}
+#perto-ui .pt-button.primary:hover:not(:disabled){background:color-mix(in srgb,var(--pt-fill) 92%,black)}
+#perto-ui .pt-button.danger {color:var(--pt-red)}
+#perto-ui .pt-link {font-size:13px;font-weight:555;color:var(--pt-accent);gap:3px;padding:4px 0}
+#perto-ui .pt-link [data-lucide] {width:15px;height:15px;stroke-width:2}
+#perto-ui .pt-link:hover {text-decoration:underline;text-underline-offset:3px}
+#perto-ui .pt-inline {display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:520;color:var(--pt-soft)}
+#perto-ui .pt-badge {display:inline-flex;align-items:center;justify-content:center;gap:6px;width:fit-content;max-width:100%;font-weight:590;border-radius:100px;background:var(--pt-low);color:var(--pt-soft);padding:4px 10px;font-size:12px;line-height:1.45}
+#perto-ui .pt-badge.green {color:var(--pt-teal);background:var(--pt-teal-bg)}
+#perto-ui .pt-badge.accent {color:var(--pt-accent);background:var(--pt-lilac)}
+#perto-ui .pt-badge.amber {color:var(--pt-alert);background:var(--pt-amber)}
+#perto-ui .pt-badge [data-lucide] {width:14px;height:14px;stroke-width:2}
+#perto-ui .pt-dot {display:inline-block;border-radius:50%;height:7px;width:7px;background:currentColor;flex-shrink:0}
+#perto-ui .pt-control {display:flex;align-items:center;gap:10px;font-size:13px;color:var(--pt-soft);font-weight:530;cursor:pointer;min-height:32px}
+#perto-ui input.pt-toggle {appearance:none;height:22px;width:38px;flex:0 0 38px;display:block;background:light-dark(#abb2c4,#586176);position:relative;border-radius:16px;border:none;cursor:pointer;transition:background-color .17s ease}
+#perto-ui input.pt-toggle:before {content:"";background:white;position:absolute;width:16px;height:16px;border-radius:50%;top:3px;left:3px;box-shadow:0 1px 3px #18245333;transition:transform .14s ease}
+#perto-ui .pt-toggle:checked {background:var(--pt-fill)}
+#perto-ui .pt-toggle:checked:before {transform:translateX(16px)}
+#perto-ui .pt-hero {position:relative;display:flex;align-items:center;isolation:isolate;overflow:hidden;min-height:226px;border-radius:var(--pt-radius);background:linear-gradient(106deg,var(--pt-hero),color-mix(in srgb,var(--pt-glow) 13%,var(--pt-paper)) 51%,color-mix(in srgb,var(--pt-glow) 24%,var(--pt-paper)))}
+#perto-ui .pt-hero.pt-muted {background:var(--pt-low)}
+#perto-ui .pt-hero.pt-muted .pt-orbit {filter:grayscale(.76);opacity:.75}
+#perto-ui .pt-hero-copy {position:relative;z-index:2;padding:25px clamp(20px,3cqi,32px);display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+#perto-ui .pt-hero h2 {font-size:clamp(25px,3.14cqi,32px);letter-spacing:-1.1px;line-height:1.16;font-weight:665;margin:13px 0 7px}
+#perto-ui .pt-hero .pt-tools {margin-top:24px}
+#perto-ui .pt-hero .pt-button:not(.primary) {background:var(--pt-raised);border-color:color-mix(in srgb,var(--pt-hardline),transparent 50%)}
+#perto-ui .pt-hero .pt-button:not(.primary):hover {background:var(--pt-low)}
+#perto-ui .pt-hero-meta {display:flex;align-items:center;font-size:13.5px;color:var(--pt-soft);gap:7px;font-variant-numeric:tabular-nums}
+#perto-ui .pt-hero-meta [data-lucide]{color:var(--pt-accent);width:19px;height:19px;stroke-width:2.5}
+#perto-ui .pt-hero-meta b {color:var(--pt-ink);font-weight:570}
+#perto-ui .pt-orbit {position:absolute;right:0;top:0;bottom:0;width:46%;display:grid;place-items:center;z-index:1;pointer-events:none}
+#perto-ui .pt-orbit::before {content:"";position:absolute;width:165%;height:165%;background:radial-gradient(ellipse closest-side, color-mix(in srgb,var(--pt-glow) 32%,transparent),transparent 100%)}
+#perto-ui .pt-field {position:absolute;width:545px;height:545px;max-width:none;flex:none;color:var(--pt-glow)}
+#perto-ui .pt-watch {height:214px;max-width:100%;width:238px;position:relative;overflow:visible;filter:drop-shadow(1px 4px 3px #0b123629) drop-shadow(5px 12px 12px #25328336)}
+#perto-ui .pt-phone {height:200px}
+#perto-ui .pt-quick {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#perto-ui .pt-quick button {justify-content:start;width:100%;background:var(--pt-raised);border:1px solid var(--pt-border);border-radius:calc(var(--pt-radius) - 3px);padding:17px 16px;gap:13px;min-width:0;position:relative}
+#perto-ui .pt-quick button:hover {background:var(--pt-low);border-color:var(--pt-hardline)}
+#perto-ui .pt-quick small {font-size:12.5px;font-weight:450;margin-bottom:4px}
+#perto-ui .pt-quick b {display:block;font-size:14.5px;letter-spacing:-.19px;line-height:1.32}
+#perto-ui .pt-icon {border-radius:11px;display:inline-grid;place-items:center;background:var(--pt-low);color:var(--pt-soft);width:39px;height:39px;flex:0 0 39px}
+#perto-ui .pt-icon [data-lucide] {width:19px;height:19px}
+#perto-ui .pt-icon.accent {color:var(--pt-accent);background:var(--pt-lilac)}
+#perto-ui .pt-icon.green {color:var(--pt-teal);background:var(--pt-teal-bg)}
+#perto-ui .pt-icon.amber {color:var(--pt-alert);background:var(--pt-amber)}
+#perto-ui .pt-icon.mini {width:30px;height:30px;flex-basis:30px;border-radius:50%}
+#perto-ui .pt-icon.mini [data-lucide]{width:15px;height:15px}
+#perto-ui .pt-logitem {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 0;min-height:52px}
+#perto-ui .pt-logitem+.pt-logitem {border-top:1px solid var(--pt-border)}
+#perto-ui .pt-logitem:last-child {padding-bottom:5px}
+#perto-ui .pt-logcopy {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center;gap:6px}
+#perto-ui .pt-logcopy b {font-size:13.5px;font-weight:530;letter-spacing:-.1px}
+#perto-ui .pt-logcopy small {font-size:12.5px}
+#perto-ui .pt-logitem time {font-size:12.5px;color:var(--pt-faint);font-variant-numeric:tabular-nums}
+#perto-ui .pt-log .pt-sectiontop {margin-bottom:3px}
+#perto-ui .pt-slab {border:1px solid var(--pt-border);background:var(--pt-raised);border-radius:var(--pt-radius);padding:0 18px;min-width:0}
+#perto-ui .pt-row {padding:16px 0;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
+#perto-ui .pt-row+.pt-row {border-top:1px solid var(--pt-border)}
+#perto-ui .pt-row>div:first-child,#perto-ui .pt-row>span:first-child:not(.pt-icon) {min-width:0;flex:1}
+#perto-ui .pt-row b {font-size:14px;font-weight:570;letter-spacing:-.1px}
+#perto-ui .pt-row small {margin-top:3px;font-size:12.5px}
+#perto-ui label.pt-row {cursor:pointer}
+#perto-ui .pt-choose {display:flex;flex-direction:column;gap:10px}
+#perto-ui .pt-device,#perto-ui .pt-mode {display:flex;align-items:center;gap:14px;min-width:0;border:1px solid var(--pt-border);background:var(--pt-raised);border-radius:calc(var(--pt-radius) - 3px);padding:17px 18px}
+#perto-ui .pt-device.chosen,#perto-ui .pt-mode.chosen {border-color:color-mix(in srgb,var(--pt-glow) 77%,var(--pt-paper));background:color-mix(in srgb,var(--pt-glow) 6%,var(--pt-paper))}
+#perto-ui label:is(.pt-device,.pt-mode) {cursor:pointer}
+#perto-ui label:is(.pt-device,.pt-mode):hover {border-color:var(--pt-glow)}
+#perto-ui .pt-device .pt-info,#perto-ui .pt-mode .pt-info {flex:1;min-width:0}
+#perto-ui .pt-info small {margin-top:3px;font-size:12.5px}
+#perto-ui .pt-info b {font-weight:595;font-size:14.5px;letter-spacing:-.2px}
+#perto-ui .pt-device .pt-icon {width:45px;height:45px;flex-basis:45px}
+#perto-ui .pt-device .pt-icon [data-lucide] {width:23px;height:23px}
+#perto-ui .pt-device.unusable {background:var(--pt-low);border-color:transparent}
+#perto-ui .pt-device.unusable .pt-info b {color:var(--pt-soft)}
+#perto-ui .pt-device .pt-badge {white-space:nowrap}
+#perto-ui .pt-device input,#perto-ui .pt-mode input {width:17px;height:17px;flex:0 0 17px}
+#perto-ui .pt-mode {padding:12px 15px;gap:12px}
+#perto-ui .pt-mode .pt-info b {font-size:14px}
+#perto-ui .pt-mode [data-lucide] {width:18px;height:18px;color:var(--pt-soft)}
+#perto-ui .pt-mode.chosen [data-lucide]{color:var(--pt-accent)}
+#perto-ui .pt-helper {display:flex;align-items:flex-start;gap:10px;font-size:12.5px;line-height:1.53;color:var(--pt-soft);padding:13px 15px;background:var(--pt-low);border-radius:11px}
+#perto-ui .pt-helper [data-lucide] {margin-top:1px}
+#perto-ui .pt-helper.warn {color:var(--pt-alert);background:var(--pt-amber)}
+#perto-ui .pt-helper.good {color:var(--pt-teal);background:var(--pt-teal-bg)}
+#perto-ui .pt-helper b {color:inherit}
+#perto-ui .pt-bottom {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:auto;padding-top:7px}
+#perto-ui .pt-rulegrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+#perto-ui .pt-select {position:relative;display:inline-flex;align-items:center;flex:0 0 auto;max-width:100%}
+#perto-ui select {cursor:pointer;appearance:none;border:1px solid var(--pt-hardline);background:var(--pt-raised);border-radius:8px;min-width:84px;min-height:34px;padding:5px 30px 5px 11px;font-size:13px;font-weight:525;line-height:1.43}
+#perto-ui .pt-select [data-lucide]{position:absolute;right:9px;width:14px;height:14px;pointer-events:none;color:var(--pt-soft)}
+#perto-ui .pt-rulegrid .pt-row {padding:13px 0;gap:8px}
+#perto-ui .pt-rulegrid .pt-row:nth-child(2) {border-top:0}
+#perto-ui .pt-rulegrid .pt-row b {font-size:13px}
+#perto-ui .pt-rulegrid select {min-width:78px}
+#perto-ui .pt-disabled {opacity:.55}
+#perto-ui .pt-steps {margin:0;display:flex;align-items:center;gap:10px}
+#perto-ui .pt-step {display:flex;align-items:center;gap:8px;color:var(--pt-faint);font-size:13px;font-weight:520}
+#perto-ui .pt-stepnum {display:grid;place-items:center;border-radius:50%;height:26px;width:26px;font-size:12px;background:var(--pt-low);color:var(--pt-soft);font-variant-numeric:tabular-nums}
+#perto-ui .pt-step.now {color:var(--pt-accent);font-weight:620}
+#perto-ui .pt-step.now .pt-stepnum {background:var(--pt-fill);color:#fff}
+#perto-ui .pt-step.done .pt-stepnum {background:var(--pt-teal-bg);color:var(--pt-teal)}
+#perto-ui .pt-stepline {flex:1;height:1px;background:var(--pt-border)}
+#perto-ui .pt-stepnum [data-lucide]{width:15px;height:15px}
+#perto-ui .pt-gauge {padding:19px 21px 15px;display:grid;gap:17px;background:var(--pt-hero);border-radius:var(--pt-radius)}
+#perto-ui .pt-gauge b {font-size:14px;font-weight:610}
+#perto-ui .pt-gauge .pt-measure {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#perto-ui .pt-measure strong {font-size:23px;font-variant-numeric:tabular-nums;font-weight:640;letter-spacing:-.6px}
+#perto-ui .pt-scale {position:relative;display:flex;gap:3px;height:12px;margin:4px 0 0}
+#perto-ui .pt-scale>span {border-radius:4px;background:color-mix(in srgb,var(--pt-glow) 24%,var(--pt-paper))}
+#perto-ui .pt-scale>span:nth-child(1) {background:light-dark(#bec4d6,#535e78)}
+#perto-ui .pt-scale>span:nth-child(3) {background:var(--pt-fill)}
+#perto-ui .pt-point {position:absolute;top:-5px;width:5px;height:22px;transform:translateX(-50%);background:var(--pt-ink);border-radius:4px;box-shadow:0 0 0 2px var(--pt-hero)}
+#perto-ui .pt-scale-key {display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--pt-soft);font-size:12px;margin-top:10px;line-height:1.32}
+#perto-ui .pt-range-row {padding:15px 0 17px}
+#perto-ui .pt-range-row+.pt-range-row {border-top:1px solid var(--pt-border)}
+#perto-ui .pt-range-row label {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:575}
+#perto-ui .pt-range-row output {font-size:14px;font-variant-numeric:tabular-nums;font-weight:625;color:var(--pt-accent);white-space:nowrap}
+#perto-ui input[type="range"] {width:100%;height:24px;display:block;cursor:pointer;margin:10px 0 1px;accent-color:var(--pt-fill)}
+#perto-ui .pt-range-row small {margin-top:2px}
+#perto-ui .pt-samples {display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 0}
+#perto-ui .pt-samples .pt-info {flex:1}
+#perto-ui .pt-test {position:relative;overflow:hidden;isolation:isolate;border-radius:var(--pt-radius);min-height:209px;padding:23px 24px;display:flex;align-items:center;gap:24px;background:var(--pt-hero)}
+#perto-ui .pt-test-copy {flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:10px;z-index:2}
+#perto-ui .pt-test-copy h2 {font-size:22px;letter-spacing:-.64px}
+#perto-ui .pt-test-copy p {min-height:40px;font-size:13px}
+#perto-ui .pt-test-screen {position:relative;width:32%;display:flex;align-items:center;justify-content:center;z-index:1}
+#perto-ui .pt-test-screen .pt-field {width:404px;height:404px;opacity:.64}
+#perto-ui .pt-display {position:relative;width:100%;max-width:157px;aspect-ratio:1.55;display:grid;place-items:center;border:5px solid light-dark(#31394d,#59637c);background:radial-gradient(ellipse at bottom right,#798fff,transparent 70%),linear-gradient(130deg,#2a318c,#545de2);border-radius:10px;box-shadow:0 12px 22px #202c7524;color:#fff}
+#perto-ui .pt-display.locked {background:linear-gradient(130deg,#26304c,#3c4875)}
+#perto-ui .pt-display [data-lucide]{width:32px;height:32px;stroke-width:1.75}
+#perto-ui .pt-display:after {content:"";position:absolute;bottom:-10px;background:light-dark(#515d7d,#8b94a8);height:6px;width:119%;border-radius:1px 1px 7px 7px}
+#perto-ui .pt-scenes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#perto-ui .pt-scenes button {justify-content:start;border:1px solid var(--pt-border);border-radius:11px;background:var(--pt-raised);padding:12px 14px;font-size:13px;font-weight:550}
+#perto-ui .pt-scenes button:hover {background:var(--pt-low)}
+#perto-ui .pt-scenes button.active {background:var(--pt-lilac);border-color:color-mix(in srgb,var(--pt-glow) 50%,var(--pt-paper));color:var(--pt-accent)}
+#perto-ui .pt-scenes button [data-lucide] {color:var(--pt-accent)}
+#perto-ui .pt-empty {display:flex;flex-direction:column;align-items:center;text-align:center;gap:11px;padding:25px 12px;background:var(--pt-low);border-radius:14px}
+#perto-ui .pt-checklist {display:flex;flex-direction:column}
+#perto-ui .pt-checklist>div {display:flex;align-items:center;gap:11px;color:var(--pt-soft);font-size:13px;padding:11px 0}
+#perto-ui .pt-checklist>div+div {border-top:1px solid var(--pt-border)}
+#perto-ui .pt-checklist [data-lucide] {color:var(--pt-teal)}
+#perto-ui .pt-stamp {color:var(--pt-faint);font-size:12px;display:flex;gap:6px;align-items:center}
+#perto-ui .pt-stamp [data-lucide]{width:14px;height:14px}
+@container perto (max-width:880px) {
+  #perto-ui .pt-quick button {padding:15px 12px;gap:10px}
+  #perto-ui .pt-quick .pt-icon {width:34px;height:34px;flex-basis:34px;border-radius:10px}
+  #perto-ui .pt-quick b {font-size:13.5px}
+  #perto-ui .pt-side {padding:0 10px}
+  #perto-ui .pt-hero-copy {padding:23px 20px}
+  #perto-ui .pt-orbit {width:42%}
+  #perto-ui .pt-watch {height:193px}
+  #perto-ui .pt-field {height:473px;width:473px}
+  #perto-ui .pt-hero {min-height:213px}
+  #perto-ui .pt-hero .pt-button {padding:8px 11px}
+  #perto-ui .pt-rulegrid {gap:0 18px}
+  #perto-ui .pt-row {gap:10px}
+  #perto-ui .pt-rulegrid .pt-row {flex-wrap:wrap}
+  #perto-ui .pt-device {padding:15px 13px;gap:12px}
+  #perto-ui .pt-test {gap:18px;padding:21px}
+}
+@container perto (max-width:775px) {
+  #perto-ui .pt-frame {display:flex;flex-direction:column;min-height:0}
+  #perto-ui .pt-side {border:0;border-bottom:1px solid var(--pt-border);display:grid;grid-template-columns:1fr auto auto;gap:13px 18px;align-items:center;padding:15px 19px 12px}
+  #perto-ui .pt-brand {margin:0;gap:9px;font-size:20px}
+  #perto-ui .pt-mark {height:31px;width:31px;border-radius:10px}
+  #perto-ui .pt-mark [data-lucide] {width:22px;height:22px}
+  #perto-ui .pt-sidefoot {grid-column:2;grid-row:1;margin:0;padding:0;border:0}
+  #perto-ui .pt-sidefoot b,#perto-ui .pt-sidefoot [data-lucide] {display:none}
+  #perto-ui .pt-sidefoot small {font-size:12px}
+  #perto-ui .pt-setup-link {grid-column:3;grid-row:1;margin:0;height:32px;padding:5px 8px;gap:6px}
+  #perto-ui .pt-setup-link [data-lucide] {width:16px;height:16px}
+  #perto-ui .pt-nav {grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  #perto-ui .pt-nav button {font-size:12px;justify-content:center;flex-direction:column;height:54px;padding:0;gap:5px}
+  #perto-ui .pt-main {gap:21px;padding:22px var(--pt-pad) 23px}
+  #perto-ui .pt-head h1 {font-size:22px}
+  #perto-ui .pt-hero h2 {font-size:27px}
+  #perto-ui .pt-hero-copy {padding:23px 24px}
+  #perto-ui .pt-orbit {width:44%}
+  #perto-ui .pt-watch {height:200px}
+  #perto-ui .pt-hero .pt-button {padding:9px 13px}
+}
+@container perto (max-width:590px) {
+  #perto-ui .pt-main {padding:19px 17px;gap:20px}
+  #perto-ui .pt-side {padding:13px 10px 10px;gap:10px}
+  #perto-ui .pt-brand {margin-left:6px}
+  #perto-ui .pt-nav button {font-size:11.5px}
+  #perto-ui .pt-head h1 {font-size:21px}
+  #perto-ui .pt-hero-copy {padding:21px 17px}
+  #perto-ui .pt-hero h2 {font-size:24px}
+  #perto-ui .pt-hero .pt-button {padding:9px 10px;gap:6px}
+  #perto-ui .pt-hero {min-height:204px}
+  #perto-ui .pt-orbit {width:40%}
+  #perto-ui .pt-watch {height:170px}
+  #perto-ui .pt-field {height:385px;width:385px}
+  #perto-ui .pt-quick {gap:9px}
+  #perto-ui .pt-quick button {align-items:start;flex-direction:column;padding:13px}
+  #perto-ui .pt-quick small {margin-bottom:3px;font-size:12px}
+  #perto-ui .pt-logcopy {grid-template-columns:1fr;gap:1px}
+  #perto-ui .pt-logitem {gap:10px}
+  #perto-ui .pt-slab {padding:0 14px}
+  #perto-ui .pt-rulegrid {grid-template-columns:minmax(0,1fr)}
+  #perto-ui .pt-rulegrid .pt-row:nth-child(2) {border-top:1px solid var(--pt-border)}
+  #perto-ui .pt-rulegrid .pt-row b {font-size:13.5px}
+  #perto-ui .pt-rulegrid select {min-width:90px}
+  #perto-ui .pt-gauge {padding:16px;gap:10px}
+  #perto-ui .pt-row b {font-size:13.5px}
+  #perto-ui .pt-device .pt-icon {height:37px;width:37px;flex-basis:37px}
+  #perto-ui .pt-info b {font-size:14px}
+  #perto-ui .pt-steps {gap:6px}
+  #perto-ui .pt-step {gap:5px;font-size:12px}
+  #perto-ui .pt-test {padding:19px 16px}
+  #perto-ui .pt-test-copy h2 {font-size:20px}
+  #perto-ui .pt-test-screen {width:29%}
+  #perto-ui .pt-scenes button {font-size:12.5px;padding:12px 10px;gap:7px}
+}
+@container perto (max-width:490px) {
+  #perto-ui .pt-brand {font-size:18px;margin-left:4px;gap:7px}
+  #perto-ui .pt-setup-link {font-size:12px;padding:3px 5px}
+  #perto-ui .pt-sidefoot small {font-size:11px}
+  #perto-ui .pt-nav {grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 2px}
+  #perto-ui .pt-nav button {font-size:11.5px;flex-direction:row;height:36px;gap:5px;border-radius:8px}
+  #perto-ui .pt-side button [data-lucide] {width:15px;height:15px}
+  #perto-ui .pt-hero {min-height:0}
+  #perto-ui .pt-hero-copy {width:100%;padding:19px}
+  #perto-ui .pt-hero .pt-tools {margin-top:22px;gap:9px}
+  #perto-ui .pt-hero .pt-button {padding:9px 14px}
+  #perto-ui .pt-hero-meta {font-size:12.5px;gap:5px}
+  #perto-ui .pt-hero-meta [data-lucide]{height:16px;width:16px}
+  #perto-ui .pt-orbit {bottom:48px;right:2px;width:41%}
+  #perto-ui .pt-watch {height:141px;max-width:152px}
+  #perto-ui .pt-field {height:300px;width:300px}
+  #perto-ui .pt-hero h2 {font-size:22px;letter-spacing:-.6px}
+  #perto-ui .pt-test-screen {display:none}
+  #perto-ui .pt-device {padding:13px 11px;gap:9px}
+  #perto-ui .pt-device .pt-badge {font-size:11.5px;padding:4px 8px}
+  #perto-ui .pt-device .pt-button {padding:8px 11px;font-size:12px}
+  #perto-ui .pt-mode {gap:9px;padding:12px}
+  #perto-ui .pt-mode>[data-lucide] {display:none}
+  #perto-ui .pt-logcopy b {font-size:13px}
+  #perto-ui .pt-logcopy small {font-size:12px}
+  #perto-ui .pt-logitem time {font-size:12px}
+  #perto-ui .pt-step {flex-direction:column}
+  #perto-ui .pt-stepline {margin-bottom:23px}
+  #perto-ui .pt-sectiontop {gap:6px}
+  #perto-ui .pt-row.pt-appearance {flex-wrap:wrap}
+  #perto-ui .pt-samples {flex-wrap:wrap;gap:9px}
+  #perto-ui .pt-samples .pt-info {flex-basis:150px}
+  #perto-ui .pt-control {font-size:12px;gap:8px}
+  #perto-ui .pt-head h1 {font-size:20px}
+  #perto-ui .pt-head {gap:5px 8px}
+  #perto-ui .pt-head .pt-button {font-size:12px;padding:8px 10px}
+}
+@container perto (max-width:376px) {
+  #perto-ui .pt-main {padding:16px 12px;gap:17px}
+  #perto-ui .pt-side {padding:10px 6px 8px;gap:8px 5px}
+  #perto-ui .pt-brand {font-size:17px}
+  #perto-ui .pt-mark {width:27px;height:27px;border-radius:8px}
+  #perto-ui .pt-mark [data-lucide] {width:20px;height:20px}
+  #perto-ui .pt-nav button {font-size:11px;gap:4px}
+  #perto-ui .pt-side button [data-lucide] {width:14px;height:14px}
+  #perto-ui .pt-hero-copy {padding:16px 13px}
+  #perto-ui .pt-hero h2 {font-size:21px}
+  #perto-ui .pt-orbit {right:0;width:36%;bottom:54px}
+  #perto-ui .pt-watch {height:117px;max-width:122px}
+  #perto-ui .pt-hero .pt-button {padding:9px 11px}
+  #perto-ui .pt-hero .pt-tools {gap:7px;margin-top:19px}
+  #perto-ui .pt-quick button {padding:10px}
+  #perto-ui .pt-quick b {font-size:13px}
+  #perto-ui .pt-head h1 {font-size:19px}
+  #perto-ui .pt-control {gap:6px}
+  #perto-ui .pt-device .pt-icon {height:30px;width:30px;flex-basis:30px;border-radius:8px}
+  #perto-ui .pt-device .pt-icon [data-lucide] {width:18px;height:18px}
+  #perto-ui .pt-info b {font-size:13px}
+  #perto-ui .pt-info small {font-size:12px}
+  #perto-ui .pt-link {font-size:12px}
+  #perto-ui .pt-scenes {gap:8px}
+  #perto-ui .pt-scenes button {font-size:12px;padding:10px 8px}
+  #perto-ui .pt-step {font-size:11.5px}
+}
+@media(pointer:coarse) {
+  #perto-ui :is(.pt-button,.pt-link,.pt-nav button,.pt-control,.pt-setup-link,.pt-scenes button,select) {min-height:44px}
+  #perto-ui input[type="range"] {height:40px}
+  #perto-ui .pt-row {min-height:52px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #perto-ui *,#perto-ui *::before {transition:none!important}
+}
+</style>
+<script>
+(() => {
+  'use strict';
+  const app = document.getElementById('perto-ui');
+  const panel = app.querySelector('.pt-main');
+  const live = app.querySelector('.pt-sr');
+  const devices = [
+    {name:'Meu relógio',icon:'watch',rssi:-48,far:-81,near:-58,out:-72,kind:'Relógio'},
+    {name:'Meu celular',icon:'smartphone',rssi:-53,far:-85,near:-63,out:-76,kind:'Celular'},
+    {name:'Fones sem fio',icon:'headphones',kind:'Fones'}
+  ];
+  const presets = {
+    choice:0,mode:'key',delay:10,wait:3,timeout:30,session:8,
+    wake:true,monitor:true,autoStart:true,logging:true,theme:'system',
+    n0:-58,f0:-72,n1:-63,f1:-76
+  };
+  const prefs = {...presets};
+  const options = {
+    choice:[0,1],mode:['auto','key','manual'],delay:[3,5,10,15,30,60],wait:[1,2,3,5,10],
+    timeout:[5,10,15,30,60,120],session:[1,2,4,8,12],theme:['system','light','dark']
+  };
+  const pages = ['home','devices','signal','rules','events','options','setup','calibration','test'];
+  const labels = ['Início','Dispositivos','Proximidade','Regras de acesso','Atividade','Opções','Primeiro uso','Calibrar sinal','Testar regras'];
+  let page='home', prevPage='home', setup=null, test=null, eventsCleared=false, askClear=false;
+  const styleChoice = {tone:'blue', radius:16, waves:true};
+  const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+  const sym = (name,color='',mini=false) => `<span class="pt-icon ${color} ${mini?'mini':''}">${icon(name)}</span>`;
+  const dbm = n => String(n).replace('-','−')+' dBm';
+  const dev = () => devices[prefs.choice];
+  const getNear = () => prefs['n'+prefs.choice];
+  const getFar = () => prefs['f'+prefs.choice];
+  const unit = (n,u) => n+' '+u;
+  const badge = (txt,tone='green',glyph='') => `<span class="pt-badge ${tone}">${glyph?icon(glyph):'<span class="pt-dot"></span>'}${txt}</span>`;
+  const action = (key,txt,glyph='',primary=false,attr='') => `<button type="button" class="pt-button ${primary?'primary':''}" data-act="${key}" ${attr}>${glyph?icon(glyph):''}${txt}</button>`;
+  const link = (id,txt) => `<button type="button" class="pt-link" data-go="${id}">${txt}${icon('chevron-right')}</button>`;
+  const back = (target,txt='Voltar') => `<button type="button" class="pt-link" data-go="${target}">${icon('chevron-left')}${txt}</button>`;
+  const header = (heading,tools='')=>`<header class="pt-head"><h1>${heading}</h1>${tools}</header>`;
+  const subhead = (label,tools='')=>`<div class="pt-sectiontop"><h2>${label}</h2>${tools}</div>`;
+  const help = (text,symbol='info',state='')=>`<div class="pt-helper ${state}">${icon(symbol)}<span>${text}</span></div>`;
+  const control = (key,txt) => `<input class="pt-toggle" type="checkbox" role="switch" aria-label="${txt}" data-pref="${key}" ${prefs[key]?'checked':''}>`;
+  const toggleRow = (key,title,desc)=>`<label class="pt-row"><span><b>${title}</b><small>${desc}</small></span>${control(key,title)}</label>`;
+  const listSelect = (key,label,unitName='',desc='',disabled=false)=>{
+    const names={system:'Sistema',light:'Claro',dark:'Escuro'};
+    return `<label class="pt-row ${key==='theme'?'pt-appearance':''} ${disabled?'pt-disabled':''}"><span><b>${label}</b>${desc?'<small>'+desc+'</small>':''}</span>
+      <span class="pt-select"><select aria-label="${label}" data-pref="${key}" ${disabled?'disabled':''}>${options[key].map(n=>`<option value="${n}" ${n===prefs[key]?'selected':''}>${names[n]||unit(n,unitName)}</option>`).join('')}</select>${icon('chevron-down')}</span></label>`;
+  };
+  const initRows=[
+    ['lock-open','green','Sessão desbloqueada','Proximidade + tecla','10:09:21'],
+    ['lock','accent','Bloqueio automático','10 s fora do alcance','10:05:42'],
+    ['key-round','','Primeiro acesso','Senha do sistema','08:42:06'],
+    ['radio','','Monitoramento iniciado','Bluetooth disponível','08:42:05']
+  ];
+  function remember() {}
+  function theme(){
+    app.dataset.theme=prefs.theme;
+    const colors={blue:['#4554da','#a5afff','#4856df','#606ae0','#7684ff','#8894ff'],green:['#006b67','#7edfd4','#007872','#147b76','#4abeb4','#4cbfb7'],plum:['#8b399d','#e4a8ff','#8e3baa','#964eb3','#ce83e8','#d289e6']};
+    const p=colors[styleChoice.tone]||colors.blue;
+    ['accent','fill','glow'].forEach((a,i)=>app.style.setProperty('--pt-'+a,`light-dark(${p[2*i]},${p[2*i+1]})`));
+    app.style.setProperty('--pt-radius',styleChoice.radius+'px');
+    app.querySelectorAll('.pt-field').forEach(el=>el.style.display=styleChoice.waves?'':'none');
+  }
+  function waves(){
+    return `<svg class="pt-field" viewBox="-270 -270 540 540" aria-hidden="true" fill="none">
+      ${[87,121,155,189,223,257].map((r,i)=>`<circle r="${r}" stroke="currentColor" stroke-width="1.1" opacity="${.45-.066*i}" ${i===1||i===4?'stroke-dasharray="2 5" stroke-linecap="round"':''}/>`).join('')}
+      ${[[87,-42,3.4],[121,149,4.5],[155,31,4],[189,202,3],[121,270,3]].map(([r,deg,d])=>`<g transform="rotate(${deg}) translate(${r} 0)"><circle r="${d+5}" fill="currentColor" opacity=".12"/><circle r="${d}" fill="currentColor" opacity=".85"/></g>`).join('')}
+    </svg>`;
+  }
+  function watchDrawing(){
+    const marks=Array.from({length:60},(_,i)=>`<path transform="rotate(${i*6})" d="M0 -52v${i%5===0?6.3:3.1}" stroke="${i%5===0?'#f4f7ff':'#8994cb'}" stroke-width="${i%5===0?2.3:1.1}" stroke-linecap="round" opacity="${i%5===0?.97:.68}"/>`).join('');
+    const grooves=Array.from({length:21},(_,i)=>`<path d="M${-29+i*2.9} -110v220" stroke="${i%2?'#07112b':'#adc5ff'}" stroke-opacity="${i%2?.23:.085}" stroke-width=".9"/>`).join('');
+    return `<svg class="pt-watch" viewBox="-120 -114 240 228" aria-hidden="true">
+      <defs>
+        <linearGradient id="pr-strap" x1="0" x2="1" y1="0" y2=".22">
+          <stop stop-color="#161e3d"/><stop offset=".08" stop-color="#36436b"/><stop offset=".32" stop-color="#303e62"/><stop offset=".7" stop-color="#1c2847"/><stop offset=".91" stop-color="#19233d"/><stop offset="1" stop-color="#081128"/>
+        </linearGradient>
+        <linearGradient id="pr-clasp" x1="0" x2=".15" y1="0" y2="1">
+          <stop stop-color="#7685a2"/><stop offset=".15" stop-color="#253050"/><stop offset=".32" stop-color="#090f21"/><stop offset=".67" stop-color="#141e34"/><stop offset=".9" stop-color="#344568"/><stop offset="1" stop-color="#121b36"/>
+        </linearGradient>
+        <linearGradient id="pr-titanium" x1=".08" x2=".89" y1=".12" y2=".85">
+          <stop stop-color="#28334b"/><stop offset=".08" stop-color="#858eaa"/><stop offset=".17" stop-color="#f6f8ff"/><stop offset=".31" stop-color="#a1afc5"/><stop offset=".48" stop-color="#38455d"/><stop offset=".66" stop-color="#818ea6"/><stop offset=".88" stop-color="#363f54"/><stop offset=".97" stop-color="#b1bcd2"/><stop offset="1" stop-color="#54607b"/>
+        </linearGradient>
+        <linearGradient id="pr-ring" x1=".25" x2=".7" y1=".02" y2=".94">
+          <stop stop-color="#f5f7ff"/><stop offset=".13" stop-color="#8b94aa"/><stop offset=".45" stop-color="#1b263c"/><stop offset=".72" stop-color="#6b7893"/><stop offset="1" stop-color="#c8cee0"/>
+        </linearGradient>
+        <radialGradient id="pr-glass" cx=".32" cy=".25" r=".7">
+          <stop stop-color="#253662"/><stop offset=".48" stop-color="#111935"/><stop offset="1" stop-color="#060914"/>
+        </radialGradient>
+        <linearGradient id="pr-reflect" x1=".28" y1="0" x2=".65" y2=".97">
+          <stop stop-color="#cadbff" stop-opacity=".22"/><stop offset="1" stop-color="#adc1ff" stop-opacity="0"/>
+        </linearGradient>
+        <clipPath id="pr-band"><path d="M-33 -104Q-3 -112 26 -106Q32 -104 32 -99L35 -48H-36ZM-36 47H35L33 99Q33 104 26 106Q-3 111 -32 105Z"/></clipPath>
+      </defs>
+      <g transform="rotate(14)">
+        <path d="M-33 -104Q-3 -112 26 -106Q32 -104 32 -99L35 -48H-36ZM-36 47H35L33 99Q33 104 26 106Q-3 111 -32 105Z" fill="url(#pr-strap)" stroke="#1c2642" stroke-width="1"/>
+        <g clip-path="url(#pr-band)">
+          ${grooves}
+          <rect x="-39" y="-106" width="78" height="212" fill="url(#pr-clasp)" opacity=".37"/>
+          <path d="M-31 -101Q2 -108 32 -102 M-32 101Q0 107 32 101" stroke="#b1c1ee" fill="none" opacity=".25"/>
+          <path d="M-30 -105L-32 106M29 -105L31 106" stroke="#8294c5" fill="none" opacity=".32" stroke-width="1.3"/>
+          ${[82,94,106].map(y=>`<rect x="-5.25" y="${y-2.5}" width="10.5" height="5" rx="2.5" fill="#080e21" stroke="#505f82" stroke-width=".6"/>`).join('')}
+          <path d="M-35 -72Q0 -79 34 -72 M-35 72Q0 79 34 72" stroke="#080e20" stroke-width="5" fill="none" opacity=".72"/>
+        </g>
+        <g transform="translate(2 3)">
+          <rect x="-37" y="-71" width="74" height="142" rx="9" fill="url(#pr-clasp)"/>
+          <rect x="55" y="-27" width="11" height="21" rx="4" fill="url(#pr-titanium)" stroke="#18203b"/>
+          <rect x="62.5" y="-24" width="5" height="15" rx="2" fill="url(#pr-ring)"/>
+          ${Array.from({length:6},(_,i)=>`<path d="M63 ${-22+i*2.4}h4" stroke="#151c2e" stroke-width=".85"/>`).join('')}
+          <rect x="59" y="10" width="5" height="17" rx="2.5" fill="url(#pr-ring)" transform="rotate(3 61 15)"/>
+          <circle r="63.5" fill="url(#pr-clasp)" stroke="#1f2539" stroke-width=".9"/>
+        </g>
+        <path d="M-38 -48L-36 -65Q-36 -69 -31 -69H31Q36 -69 36 -65L38 -48M-38 48L-36 65Q-36 69 -31 69H31Q36 69 36 65L38 48" fill="url(#pr-titanium)"/>
+        <rect x="-30" y="-69" width="60" height="138" rx="4" fill="url(#pr-strap)"/>
+        <circle r="63" fill="url(#pr-titanium)"/>
+        <circle r="61" fill="#171f33" stroke="url(#pr-ring)" stroke-width="1.2"/>
+        <circle r="58.4" fill="#040713" stroke="#05091b" stroke-width="1.6"/>
+        <circle r="55" fill="url(#pr-glass)" stroke="#343c56" stroke-width="1.1"/>
+        ${marks}
+        <g fill="none" stroke-linecap="round" transform="rotate(-117)">
+          <circle r="41" stroke="#313a67" stroke-width="3" stroke-dasharray="182 280"/>
+          <circle r="41" stroke="#828bff" stroke-width="3" stroke-dasharray="115 280"/>
+          <circle r="36.8" stroke="#1e4351" stroke-width="2.1" stroke-dasharray="163 250"/>
+          <circle r="36.8" stroke="#4edfc3" stroke-width="2.1" stroke-dasharray="75 250"/>
+        </g>
+        <g transform="translate(0 24)" fill="none">
+          <circle r="11.7" stroke="#293168" stroke-width="2.8"/>
+          <circle r="11.7" stroke="#707dff" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="51 85" transform="rotate(-90)"/>
+          <circle r="7.2" stroke="#175249" stroke-width="2.3"/>
+          <circle r="7.2" stroke="#43e4bd" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="35 55" transform="rotate(-90)"/>
+        </g>
+        <path d="M0 2L-24 -15M0 2L32 -22" fill="none" stroke="#020817" stroke-width="6" stroke-linecap="round" opacity=".65"/>
+        <path d="M0 0L-24 -16" stroke="#f5f7ff" stroke-width="5.4" stroke-linecap="round"/>
+        <path d="M0 0L32 -23" stroke="#f5f7ff" stroke-width="3.8" stroke-linecap="round"/>
+        <path d="M-39 26L10 -6.7" stroke="#6bf2d7" stroke-width="1.3" stroke-linecap="round"/>
+        <circle r="4.2" fill="#eef2ff"/><circle r="2.1" fill="#283046"/>
+        <path d="M-52 6C-51 -47 -6 -69 37 -39C11 -43 -28 -13 -44 24Z" fill="url(#pr-reflect)"/>
+      </g>
+    </svg>`;
+  }
+  function phoneDrawing(){
+    return `<svg class="pt-watch pt-phone" viewBox="-110 -116 220 232" aria-hidden="true">
+      <defs>
+        <linearGradient id="pr-edge" x2=".88" y2="1">
+          <stop stop-color="#363d53"/><stop offset=".22" stop-color="#c9d0eb"/><stop offset=".35" stop-color="#686c83"/><stop offset=".66" stop-color="#201f38"/><stop offset="1" stop-color="#808aa4"/>
+        </linearGradient>
+        <linearGradient id="pr-sky" x1="0" x2=".73" y2="1">
+          <stop stop-color="#171e44"/><stop offset=".52" stop-color="#303db0"/><stop offset="1" stop-color="#0e162f"/>
+        </linearGradient>
+        <linearGradient id="pr-glint" x2=".4" y2="1">
+          <stop stop-color="#d2f7ff"/><stop offset=".4" stop-color="#8493ff"/><stop offset=".58" stop-color="#5358d1"/><stop offset="1" stop-color="#10183e"/>
+        </linearGradient>
+        <clipPath id="pr-screen"><rect x="-48" y="-101" width="96" height="202" rx="13"/></clipPath>
+      </defs>
+      <g transform="rotate(12)">
+        <rect x="-52" y="-104" width="109" height="214" rx="18" fill="url(#pr-edge)"/>
+        <rect x="-55" y="-108" width="110" height="216" rx="19" fill="url(#pr-edge)"/>
+        <path d="M56 -46v28M56 -6v20" stroke="#414866" stroke-width="2" stroke-linecap="round"/>
+        <rect x="-53" y="-106" width="106" height="212" rx="17" fill="#050813"/>
+        <g clip-path="url(#pr-screen)">
+          <rect x="-48" y="-101" width="96" height="202" fill="url(#pr-sky)"/>
+          <ellipse rx="63" ry="122" transform="translate(39 26) rotate(33)" fill="url(#pr-glint)"/>
+          <ellipse rx="65" ry="107" transform="translate(63 30) rotate(33)" fill="url(#pr-sky)"/>
+          <ellipse rx="57" ry="93" transform="translate(-6 98) rotate(34)" fill="url(#pr-glint)"/>
+          <ellipse rx="58" ry="107" transform="translate(12 120) rotate(38)" fill="url(#pr-sky)"/>
+          <path d="M-13 95h26" stroke="#fafbff" stroke-width="2.4" stroke-linecap="round"/>
+        </g>
+        <rect x="-13" y="-97" width="26" height="8" rx="4" fill="#050813"/>
+        <circle cx="8" cy="-93" r="1.8" fill="#293454"/>
+      </g>
+    </svg>`;
+  }
+  const drawing = () => `<div class="pt-orbit">${waves()}${prefs.choice===0?watchDrawing():phoneDrawing()}</div>`;
+  function recent(full=false){
+    if(!prefs.logging||eventsCleared) return `<div class="pt-empty">${icon('history')}<h3>${!prefs.logging?'Registro de atividade desativado':'Nenhuma atividade registrada'}</h3>${!prefs.logging?link('options','Abrir opções'):'<small>Novos eventos aparecerão aqui.</small>'}</div>`;
+    return `<div class="pt-list" role="list">${initRows.slice(0,full?initRows.length:3).map(([i,c,e,detail,t])=>`<div role="listitem" class="pt-logitem">${sym(i,c,true)}<div class="pt-logcopy"><b>${e}</b><small>${detail}</small></div><time>${t}</time></div>`).join('')}</div>`;
+  }
+  function homePage(){
+    const on=prefs.monitor,d=dev(),strong=d.rssi>=getNear();
+    const switcher=`<label class="pt-control">${on?'Monitoramento ativo':'Monitoramento pausado'}${control('monitor','Monitoramento')}</label>`;
+    const comeback={auto:'Desbloquear após '+prefs.wait+' s',key:'Pressionar uma tecla',manual:'Exigir senha'}[prefs.mode];
+    return header('Início',switcher)+`
+      <section class="pt-hero ${on?'':'pt-muted'}" aria-label="Aparelho de referência">
+        <div class="pt-hero-copy">
+          ${on?badge(strong?'Por perto':'Em transição',strong?'green':'amber'):badge('Pausado','amber','pause')}
+          <h2>${d.name}</h2>
+          <div class="pt-hero-meta">${on?icon('signal')+'<b>'+dbm(d.rssi)+'</b><span>·</span>Sinal forte':icon('bluetooth-off')+'Detecção pausada'}</div>
+          <div class="pt-tools">${on?action('test','Testar regras','play',true)+action('calibrate','Calibrar','sliders-horizontal'):action('resume','Retomar','play',true)+action('devices','Dispositivos')}</div>
+        </div>
+        ${drawing()}
+      </section>
+      <section>${subhead('Regras de acesso',link('rules','Editar regras'))}
+        <div class="pt-quick">
+          <button type="button" data-go="rules">${sym('lock','accent')}<span><small>Ao se afastar</small><b>${on?'Bloquear após '+prefs.delay+' s':'Bloqueio pausado'}</b></span></button>
+          <button type="button" data-go="rules">${sym(prefs.mode==='manual'?'key-round':'lock-open','green')}<span><small>Ao voltar</small><b>${on?comeback:'Exigir senha'}</b></span></button>
+        </div>
+      </section>
+      <section class="pt-log">${subhead('Atividade recente',link('events','Ver tudo'))}${recent()}</section>`;
+  }
+  function deviceCards(wizard=false){
+    return `<div class="pt-choose" role="group" aria-label="Dispositivos detectados">${devices.map((d,j)=>{
+      const supported=j<2,current=j===(wizard?setup.selected:prefs.choice);
+      const tag=wizard&&supported?'label':'div';
+      const detail=supported?dbm(d.rssi)+' · Sinal estável':'Sinal intermitente';
+      const end=!supported?'<small>Indisponível</small>':wizard?`<input type="radio" name="perto-device" data-pick="${j}" ${current?'checked':''} aria-label="${d.name}">`:current?badge('Em uso','green','check'):action('choose'+j,'Usar','','',`aria-label="Usar ${d.name.toLowerCase()}"`);
+      return `<${tag} class="pt-device ${current?'chosen':''} ${!supported?'unusable':''}">${sym(d.icon,current?'accent':'')}<span class="pt-info"><b>${d.name}</b><small>${detail}</small></span>${end}</${tag}>`;
+    }).join('')}</div>`;
+  }
+  function devicesPage(){
+    return header('Dispositivos',badge('Bluetooth ativo','accent','bluetooth'))+
+      `<div class="pt-stack tight"><h2>Aparelho de referência</h2><p>Escolha um aparelho que você leva ao sair da mesa. Só o sinal dele será usado nas regras de acesso.</p></div>`+
+      deviceCards()+
+      help('O Perto usa aparelhos que este computador já consegue detectar de forma contínua. Nenhum aplicativo ou ajuste no celular ou relógio.','monitor')+
+      `<div class="pt-bottom"><span class="pt-stamp">${icon('shield-check')}Uma referência por vez</span>${link('setup','Refazer configuração')}</div>`;
+  }
+  function scale(far,near,sample){
+    const a=(far+94)/62*100,b=(near+94)/62*100,c=(sample+94)/62*100;
+    const detected=sample>=near?'Por perto':sample<=far?'Afastado':'Em transição';
+    return `<div class="pt-spread"><span class="pt-inline">${icon(dev().icon)}<b>${dev().name}</b></span>
+      <span class="pt-measure"><strong>${dbm(sample)}</strong>${badge(detected,sample>=near?'green':'amber')}</span></div>
+      <div><div class="pt-scale" role="img" aria-label="Sinal ${dbm(sample)}. Saída até ${dbm(far)}, entrada a partir de ${dbm(near)}.">
+      <span style="flex:${a}"></span><span style="flex:${b-a}"></span><span style="flex:${100-b}"></span><i class="pt-point" style="left:${c}%"></i></div>
+      <div class="pt-scale-key"><span>Afastado</span><span>Transição</span><span>Por perto</span></div></div>`;
+  }
+  function rangeRow(id,txt,v,min,max,detail){
+    return `<div class="pt-range-row"><label for="pr-sig-${id}">${txt}<output for="pr-sig-${id}">${dbm(v)}</output></label><input id="pr-sig-${id}" type="range" data-range="${id}" aria-label="${txt}" min="${min}" max="${max}" value="${v}" step="1" aria-valuetext="${dbm(v)}"><small>${detail}</small></div>`;
+  }
+  function signalPage(){
+    return header('Proximidade',action('calibrate','Calibrar','scan-line',true))+
+      `<div class="pt-gauge">${scale(getFar(),getNear(),dev().rssi)}</div>
+      <section>${subhead('Ajuste manual',link('test','Testar regras'))}
+        <div class="pt-slab">
+          ${rangeRow('f','Considerar afastado',getFar(),-88,-54,'Neste nível ou abaixo, começa a contagem para bloquear.')}
+          ${rangeRow('n','Considerar próximo',getNear(),-76,-40,'Neste nível ou acima, o aparelho pode ser reconhecido na volta.')}
+        </div>
+      </section>
+      ${help('Quanto mais perto de zero, mais forte o sinal. Entre os dois limites, o Perto mantém o estado anterior para evitar bloqueios por oscilação.','radio')}
+      <p class="pt-note">A intensidade do sinal varia com paredes e obstáculos. A calibração usa dBm, sem estimar metros.</p>`;
+  }
+  function modes(wizard=false){
+    const now=wizard?setup.mode:prefs.mode;
+    const rows=[
+      ['key','keyboard','Ao pressionar uma tecla','Com o aparelho de volta, pressione uma tecla no computador.'],
+      ['auto','lock-open','Automaticamente','A sessão reabre assim que o sinal se estabiliza.'],
+      ['manual','key-round','Só bloquear','O sistema sempre pede a senha na volta.']
+    ];
+    return `<div class="pt-choose" role="group" aria-label="Como desbloquear">${rows.map(([k,i,title,more])=>
+      `<label class="pt-mode ${now===k?'chosen':''}">${icon(i)}<span class="pt-info"><b>${title}</b><small>${more}</small></span>
+      <input type="radio" name="perto-mode" aria-label="${title}" value="${k}" ${wizard?'data-draft="mode"':'data-pref="mode"'} ${now===k?'checked':''}></label>`).join('')}</div>`;
+  }
+  function modeInfo(mode){
+    if(mode==='manual')return help('A proximidade só aciona o bloqueio. Este modo também funciona como alternativa quando o sistema não permite reabrir a sessão.','lock');
+    if(mode==='auto')return help('O sinal pode ser imitado ou atravessar paredes. Outra pessoa pode ter acesso ao computador enquanto o aparelho estiver próximo.','triangle-alert','warn');
+    return help('O sinal pode ser imitado. Uma tecla evita aberturas acidentais, mas qualquer pessoa no teclado pode pressioná-la.','info');
+  }
+  function rulesPage(){
+    const manual=prefs.mode==='manual';
+    return header('Regras de acesso',action('test','Testar regras','play'))+
+      `<section>${subhead('Ao voltar')}${modes()}</section>
+      <section>${subhead('Tempos de espera')}
+        <div class="pt-slab pt-rulegrid">
+          ${listSelect('delay','Bloquear após','s')}
+          ${listSelect('wait','Sinal estável na volta','s','',manual)}
+          ${listSelect('timeout','Senha após ausência de','min','',manual)}
+          ${listSelect('session','Pedir senha a cada','h','',manual)}
+        </div>
+      </section>
+      <section class="pt-stack" style="gap:10px">
+        <h2>Quando exigir a senha</h2>
+        <div class="pt-slab">
+          <div class="pt-row"><div><b>Primeiro acesso e bloqueio manual</b><small>Também vale após sair da conta ou hibernar.</small></div>${badge('Sempre','accent','lock')}</div>
+          ${manual?'':toggleRow('wake','Ao sair da suspensão','Pedir a senha mesmo com o aparelho por perto.')}
+        </div>
+        ${modeInfo(prefs.mode)}
+      </section>`;
+  }
+  function eventsPage(){
+    return header('Atividade',prefs.logging&&!eventsCleared?action('clear','Limpar','trash-2'):'')+
+      (askClear?`<div class="pt-stack">${help('Apagar todos os eventos desta demonstração?','trash-2','warn')}<div class="pt-tools">${action('keep','Cancelar')}${action('erase','Apagar eventos','',true)}</div></div>`:'')+
+      `<section class="pt-log">${subhead('Hoje','<span class="pt-stamp">Eventos simulados</span>')}${recent(true)}</section>
+      <div class="pt-bottom"><span class="pt-stamp">${icon('hard-drive')}Registro local</span>${link('options','Opções de privacidade')}</div>`;
+  }
+  function optionsPage(){
+    return header('Opções')+`<section>${subhead('Geral')}<div class="pt-slab">
+      ${listSelect('theme','Aparência','','Usar o tema do sistema ou escolher outro.')}
+      ${toggleRow('autoStart','Iniciar com o sistema','Começar a monitorar após o primeiro acesso.')}
+      ${toggleRow('monitor','Monitorar proximidade','Aplicar as regras de saída e retorno.')}
+    </div></section>
+    <section>${subhead('Privacidade',link('events','Ver atividade'))}<div class="pt-slab">
+      ${toggleRow('logging','Registrar atividade','Guardar horários e motivos de bloqueio neste computador.')}
+    </div></section>
+    <section>${subhead('Sobre o Perto')}<div class="pt-slab pt-checklist">
+      <div>${icon('monitor')}Configuração feita apenas no computador.</div>
+      <div>${icon('bluetooth')}Usa o sinal já visível para o sistema.</div>
+      <div>${icon('key-round')}A autenticação por senha fica com o sistema operacional.</div>
+    </div></section>
+    <div class="pt-bottom"><span class="pt-stamp">${icon('flask-conical')}Demonstração local</span>${link('setup','Primeiro uso')}</div>`;
+  }
+  function makeSetup(selected=prefs.choice,calibration=false,startAt=0,from='home'){
+    return {selected,step:startAt,calibration,from,mode:prefs.mode,nearDone:false,farDone:false};
+  }
+  function setupSteps(){
+    const names=['Dispositivo','Calibração','Acesso'];
+    return `<div class="pt-steps" aria-label="Etapas da configuração">${names.map((txt,j)=>`<span class="pt-step ${setup.step===j?'now':setup.step>j?'done':''}" ${setup.step===j?'aria-current="step"':''}><span class="pt-stepnum">${setup.step>j?icon('check'):j+1}</span>${txt}</span>`).join('<span class="pt-stepline"></span>')}</div>`;
+  }
+  function measureView(){
+    const d=devices[setup.selected];
+    const nearDone=setup.nearDone,farDone=setup.farDone;
+    const sample=(near,ready)=>{
+      const reading=near?d.rssi:d.far;
+      const glyph=near?'monitor':'footprints';
+      const label=near?'Na mesa':'Fora da área de trabalho';
+      const detail=near?'Com o aparelho na posição habitual de uso.':'No ponto em que você quer que a tela bloqueie.';
+      return `<div class="pt-row"><div class="pt-samples">${sym(ready?'circle-check':glyph,ready?'green':'accent')}<div class="pt-info"><b>${label}</b><small>${detail}</small></div>
+      ${ready?badge(dbm(reading),'green','check'):action(near?'measureNear':'measureFar','Medir','radio',near||nearDone,near||nearDone?'':'disabled')}</div></div>`;
+    };
+    return `<div class="pt-stack tight"><h2>Calibrar a proximidade</h2><p>${d.name} · Duas leituras simuladas definem os limites de saída e retorno.</p></div>
+      <div class="pt-slab">${sample(true,nearDone)}${sample(false,farDone)}</div>
+      ${farDone?help(`<b>Limites sugeridos</b><br>Saída em ${dbm(d.out)} ou menos. Retorno em ${dbm(d.near)} ou mais.`,'circle-check','good'):help('O Perto mede a força do sinal recebido pelo computador. Nada precisa ser alterado no outro aparelho.','bluetooth')}`;
+  }
+  function setupPage(){
+    const s=setup;
+    let body='';
+    if(s.step===0)body=`<div class="pt-stack tight"><h2>O que você leva ao sair da mesa?</h2><p>Escolha um dos aparelhos já detectados por este computador.</p></div>${deviceCards(true)}${help('Toda a configuração é feita aqui. O celular ou relógio continua funcionando como antes.','monitor')}`;
+    if(s.step===1)body=measureView();
+    if(s.step===2)body=`<div class="pt-stack tight"><h2>Como reabrir a sessão?</h2><p>O primeiro acesso e o retorno de um bloqueio manual sempre exigem a senha do sistema.</p></div>${modes(true)}${modeInfo(s.mode)}`;
+    const goBack=s.step>0&&!s.calibration;
+    const next=s.calibration?'Aplicar limites':s.step===2?'Ativar monitoramento':'Continuar';
+    return header(s.calibration?'Calibrar sinal':'Primeiro uso',badge('Simulação','accent','flask-conical'))+
+      (s.calibration?'':setupSteps())+body+
+      `<div class="pt-bottom">${goBack?action('previous','Voltar','chevron-left'):back(s.from,'Cancelar')}
+        ${action('advance',next,'',true,s.step===1&&!s.farDone?'disabled':'')}</div>`;
+  }
+  function beginTest(){
+    return {locked:false,reason:'',place:'near',eligible:false,scene:'',heading:'Sessão aberta',desc:'O primeiro acesso já foi feito com senha. Simule o que acontece ao sair da mesa.',symbol:'lock-open'};
+  }
+  function mockPassword(){
+    Object.assign(test,{locked:false,reason:'',eligible:false,scene:'password',heading:'Sessão aberta',desc:'A senha do sistema foi aceita nesta simulação.',symbol:'lock-open'});
+  }
+  function scenario(which){
+    const t=test;
+    const hadLock=t.locked;
+    const blocked=t.reason&&t.reason!=='away';
+    t.scene=which;t.eligible=false;
+    const lock=(reason,desc)=>{
+      Object.assign(t,{locked:true,reason,symbol:'lock',heading:'Senha necessária',desc});
+    };
+    if(which==='manual'){
+      lock('manual','O bloqueio manual tem prioridade. Aproximar o aparelho não abre a sessão.');
+    }else if(which==='sleep'){
+      if(blocked) lock(t.reason,'O bloqueio anterior ainda exige a senha do sistema.');
+      else if(prefs.wake||prefs.mode==='manual')lock('wake','Ao retornar da suspensão, o sistema pede sua senha.');
+      else if(t.locked||t.place!=='near')lock('sleep','Sem uma sessão aberta por perto, o sistema mantém o bloqueio.');
+      else Object.assign(t,{heading:'Sessão mantida',desc:'O sinal permaneceu próximo e a exigência de senha após suspensão está desligada.'});
+    }else if(which==='boot'){
+      lock('boot','O primeiro acesso sempre exige senha, mesmo com o aparelho ao lado.');
+    }else if(which==='absent'||which==='lost'||which==='away'||which==='expired'){
+      if(which!=='expired') t.place=which==='lost'?'lost':which==='absent'?'absent':'far';
+      if(blocked)lock(t.reason,'O sistema continua aguardando a senha. A mudança de sinal não remove essa exigência.');
+      else if(which==='expired')lock('expiry','Já se passaram '+prefs.session+' h desde a última autenticação. É hora de confirmar a senha.');
+      else if(which==='absent')lock('absence','Após '+prefs.timeout+' min fora do alcance, o retorno exige a senha.');
+      else if(which==='lost')lock('lost','Após '+prefs.delay+' s sem sinal, a tela foi bloqueada. A perda total do sinal exige senha nesta demonstração.');
+      else if(dev().far>getFar()&&!hadLock)Object.assign(t,{heading:'Sessão ainda aberta',desc:'O sinal longe da mesa ficou em '+dbm(dev().far)+'. Para bloquear, o limite de saída deve ser igual ou superior a essa leitura.'});
+      else if(prefs.mode==='manual')lock('manualOnly','O Perto bloqueou após '+prefs.delay+' s. No modo “Só bloquear”, use a senha para voltar.');
+      else Object.assign(t,{locked:true,reason:'away',symbol:'lock',heading:'Sessão bloqueada',desc:'O sinal ficou abaixo de '+dbm(getFar())+' por '+prefs.delay+' s. O computador foi bloqueado.'});
+    }else if(which==='return'){
+      t.place='near';
+      if(!hadLock)Object.assign(t,{heading:'Sessão aberta',desc:'O aparelho está por perto. A sessão já estava aberta.'});
+      else if(blocked||prefs.mode==='manual')lock(t.reason||'manual','Mesmo com o aparelho de volta, este bloqueio exige a senha do sistema.');
+      else if(dev().rssi<getNear())Object.assign(t,{heading:'Aguardando sinal',desc:'O sinal de '+dbm(dev().rssi)+' ainda não atingiu o limite de '+dbm(getNear())+'. Confira a calibração.'});
+      else if(prefs.mode==='key')Object.assign(t,{eligible:true,symbol:'keyboard',heading:'Aguardando uma tecla',desc:'Aparelho próximo por '+prefs.wait+' s. A sessão continua bloqueada até alguém pressionar uma tecla.'});
+      else Object.assign(t,{locked:false,reason:'',symbol:'lock-open',heading:'Sessão desbloqueada',desc:'Após '+prefs.wait+' s de sinal estável, a sessão foi reaberta automaticamente.'});
+    }else if(which==='key'&&hadLock&&t.reason==='away'){
+      Object.assign(t,{locked:false,reason:'',symbol:'lock-open',heading:'Sessão desbloqueada',desc:'O Perto detectou o aparelho por '+prefs.wait+' s e recebeu uma tecla no computador.'});
+    }else if(which==='password')mockPassword();
+    live.textContent=t.heading+'. '+t.desc;
+  }
+  function testPage(){
+    const t=test,d=dev();
+    const level=t.place==='near'?d.rssi:d.far;
+    const text=t.place==='lost'?'Sem sinal':t.place==='absent'?'Ausência prolongada':(t.place==='near'?'Na mesa':'Afastado')+' · '+dbm(level);
+    const buttons=[
+      ['away','footprints','Afastar aparelho'],['return','radio','Trazer de volta'],
+      ['lost','bluetooth-off','Perder sinal'],['absent','timer',prefs.timeout+' min fora'],
+      ['manual','lock','Bloqueio manual'],['boot','power','Primeiro acesso'],
+      ['sleep','moon','Suspensão'],['expired','clock',prefs.session+' h de sessão']
+    ];
+    let next='away',txt='Afastar aparelho',glyph='footprints';
+    if(t.eligible){next='key';txt='Simular tecla';glyph='keyboard';}
+    else if(t.locked&&t.reason!=='away'){next='password';txt='Simular senha';glyph='key-round';}
+    else if(t.locked&&t.place==='near'){next='password';txt='Simular senha';glyph='key-round';}
+    else if(t.place!=='near'){next='return';txt='Trazer de volta';glyph='radio';}
+    return header('Testar regras',back(prevPage,'Voltar'))+`
+      <section class="pt-test">
+        <div class="pt-test-copy">
+          ${badge(text,t.place==='near'?'green':'amber',t.place==='lost'?'bluetooth-off':d.icon)}
+          <h2>${t.heading}</h2><p>${t.desc}</p>
+          ${action('try-'+next,txt,glyph,true)}
+        </div>
+        <div class="pt-test-screen" aria-hidden="true">${waves()}<div class="pt-display ${t.locked?'locked':''}">${icon(t.symbol)}</div></div>
+      </section>
+      <section>${subhead('Simular um evento',link('rules','Editar regras'))}
+      <div class="pt-scenes">${buttons.map(([k,i,label])=>`<button type="button" data-act="case-${k}" class="${t.scene===k?'active':''}">${icon(i)}${label}</button>`).join('')}</div></section>
+      ${help((prefs.monitor?'':'As regras são testadas mesmo com o monitoramento pausado. ')+'Simulação com tempo acelerado. Nenhum aparelho é acessado e a tela real permanece como está.','flask-conical')}`;
+  }
+  function redraw(focusTarget=''){
+    const active=page==='calibration'?'signal':page==='test'?(prevPage==='test'?'home':prevPage):page;
+    app.querySelectorAll('[data-page]').forEach(b=>{
+      if(b.dataset.page===active)b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    });
+    const views={home:homePage,devices:devicesPage,signal:signalPage,rules:rulesPage,events:eventsPage,options:optionsPage,setup:setupPage,calibration:setupPage,test:testPage};
+    panel.innerHTML=views[page]();
+    theme();
+
+    if(focusTarget)panel.querySelector(focusTarget)?.focus({preventScroll:true});
+  }
+  function navigate(where){
+    if(!pages.includes(where))return;
+    if(where==='test'){
+      if(page!=='test')prevPage=pages.slice(0,6).includes(page)?page:'home';
+      test=beginTest();
+    }
+    if(where==='setup'||where==='calibration'){
+      const parent=pages.slice(0,6).includes(page)?page:'home';
+      setup=makeSetup(prefs.choice,where==='calibration',where==='calibration'?1:0,parent);
+    }
+    page=where;askClear=false;redraw();
+    live.textContent=labels[pages.indexOf(page)];
+    remember();
+  }
+  function advance(){
+    if(setup.step===1&&!setup.farDone)return;
+    if(setup.step<2&&!setup.calibration){
+      setup.step++;redraw();live.textContent=setup.step===1?'Calibração do sinal':'Regras de retorno';return;
+    }
+    const k=setup.selected;
+    prefs.choice=k;prefs['f'+k]=devices[k].out;prefs['n'+k]=devices[k].near;
+    if(!setup.calibration){prefs.mode=setup.mode;prefs.monitor=true;}
+    navigate(setup.calibration?'signal':'home');
+    live.textContent=setup.calibration?'Limites aplicados':'Configuração concluída';
+  }
+  app.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||!app.contains(b)||b.disabled)return;
+    const target=b.dataset.page||b.dataset.go;
+    if(target){navigate(target);return;}
+    const act=b.dataset.act||'';
+    if(act==='calibrate'){navigate('calibration');return;}
+    if(act==='test'||act==='devices'){navigate(act);return;}
+    if(act==='resume'){prefs.monitor=true;redraw();remember();return;}
+    if(act.startsWith('choose')){
+      setup=makeSetup(Number(act.slice(-1)),false,1,'devices');page='setup';redraw();return;
+    }
+    if(act==='previous'){setup.step=Math.max(0,setup.step-1);redraw();return;}
+    if(act==='advance'){advance();return;}
+    if(act==='measureNear'||act==='measureFar'){
+      if(act==='measureNear')setup.nearDone=true;
+      else if(setup.nearDone)setup.farDone=true;
+      live.textContent=setup.farDone?'Limites calculados':'Medição na mesa concluída';
+      redraw(setup.farDone?'[data-act="advance"]':'[data-act="measureFar"]');
+      return;
+    }
+    if(act.startsWith('try-')||act.startsWith('case-')){
+      const which=act.slice(act.indexOf('-')+1);
+      if(which==='key'&&!test.eligible)return;
+      scenario(which);
+      redraw(e.detail===0?(act.startsWith('try-')?'[data-act^="try-"]':'[data-act="'+act+'"]'):'');
+      return;
+    }
+    if(act==='clear'||act==='erase'||act==='keep'){
+      askClear=act==='clear';
+      if(act==='erase'){eventsCleared=true;remember();}
+      redraw();return;
+    }
+  });
+  app.addEventListener('input',e=>{
+    const r=e.target,id=r.dataset.range;
+    if(!id)return;
+    const n=prefs.choice,inputValue=Number(r.value);
+    if(id==='f')prefs['f'+n]=Math.min(inputValue,getNear()-6);
+    else prefs['n'+n]=Math.max(inputValue,getFar()+6);
+    const val=prefs[id+n];
+    if(Number(r.value)!==val)r.value=val;
+    r.setAttribute('aria-valuetext',dbm(val));
+    r.closest('.pt-range-row').querySelector('output').textContent=dbm(val);
+    panel.querySelector('.pt-gauge').innerHTML=scale(getFar(),getNear(),dev().rssi);
+
+  });
+  app.addEventListener('change',e=>{
+    const el=e.target,key=el.dataset.pref;
+    if(el.dataset.range){remember();return;}
+    if(el.dataset.pick!==undefined){
+      const k=Number(el.dataset.pick);
+      if(k!==setup.selected){setup.nearDone=false;setup.farDone=false;setup.selected=k;}
+      redraw('[data-pick="'+k+'"]');return;
+    }
+    if(el.dataset.draft){setup.mode=el.value;redraw('[data-draft="mode"]:checked');return;}
+    if(!key||!Object.hasOwn(presets,key))return;
+    prefs[key]=el.type==='checkbox'?el.checked:typeof presets[key]==='number'?Number(el.value):el.value;
+    redraw('[data-pref="'+key+'"]'+(el.type==='radio'?':checked':''));
+    remember();
+  });
+  redraw();
+})();
+</script></body></html>
