@@ -105,7 +105,10 @@ reference. No change to a device is required.
    desk and seven outside the work area. Take the second measurement while
    advertisements are still visible. Repeat if the two central ranges overlap
    too much. The app proposes thresholds and rejects incompatible settings.
-2. Return to the desk and verify both directions in read-only mode. If you
+   A pause, session change, 15 seconds without a first reading or a 3-second
+   gap during capture discards the unfinished series. Repeat that step.
+2. Return to the desk and verify both directions in read-only mode. **Início**
+   shows the countdown and keeps the latest predicted lock on your return. If you
    explicitly want Windows to lock, read the warning and choose **Ativar
    bloqueio real** only after stable presence. The app calls
    [LockWorkStation](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-lockworkstation)

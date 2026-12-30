@@ -48,7 +48,19 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         .child(summary(s, p));
     let mut activity = col().gap(6.).child(p.heading("Atividade recente"));
     if let Some(live) = &s.live {
-        activity = activity.child(p.help(live.message));
+        let message = match live.countdown {
+            Some(seconds) => format!("{} Restam {seconds} s.", live.message),
+            None => live.message.to_owned(),
+        };
+        activity = activity.child(p.help(&message).key("current-decision").role("status"));
+        if let Some(preview) = live.preview.filter(|&msg| msg != live.message) {
+            activity = activity.child(
+                copy(preview, 13., p.soft)
+                    .key("last-preview")
+                    .w_full()
+                    .wrap(),
+            );
+        }
     } else {
         for record in s.sim.policy().history().iter().take(3) {
             activity = activity.child(event(*record, p));

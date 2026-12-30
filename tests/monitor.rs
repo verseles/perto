@@ -271,3 +271,56 @@ fn a_newer_packet_in_the_same_poll_can_cancel_an_expiring_departure() {
     assert_eq!(rig.session.requests.get(), 0);
     assert_eq!(rig.monitor.status().phase, Phase::Open);
 }
+
+#[test]
+fn partial_measurements_expire_instead_of_mixing_separate_visits() {
+    let mut rig = Rig::new();
+    rig.select();
+    rig.monitor.command(Command::Measure(Position::Desk));
+    rig.tick(14);
+    assert!(rig.monitor.status().calibration.capturing().is_some());
+    rig.tick(1);
+    assert!(rig.monitor.status().calibration.interrupted());
+    rig.monitor.command(Command::Measure(Position::Desk));
+    rig.send(1, -50, 7);
+    rig.monitor.command(Command::Measure(Position::Away));
+    rig.send(1, -82, 4);
+    rig.tick(3);
+    rig.send(1, -86, 5);
+    let series = &rig.monitor.status().calibration;
+    assert_eq!(series.progress(), (7, 0));
+    assert!(series.interrupted());
+    rig.monitor.command(Command::Measure(Position::Away));
+    rig.send(1, -80, 2);
+    rig.monitor.command(Command::Pause(true));
+    rig.monitor.command(Command::Pause(false));
+    rig.send(1, -85, 5);
+    assert_eq!(rig.monitor.status().calibration.progress(), (7, 0));
+    rig.monitor.command(Command::Measure(Position::Away));
+    rig.send(1, -84, 7);
+    rig.send(1, -45, 6);
+    assert!(rig.monitor.status().ready);
+    assert!(!rig.monitor.status().calibration.interrupted());
+    assert_eq!(rig.session.requests.get(), 0);
+}
+
+#[test]
+fn read_only_result_remains_visible_on_return_and_is_scoped_to_one_setup() {
+    let mut rig = Rig::new();
+    rig.calibrate(-80);
+    rig.send(1, -90, 11);
+    assert_eq!(rig.monitor.status().countdown, Some(1));
+    rig.send(1, -90, 1);
+    assert_eq!(rig.monitor.status().countdown, None);
+    rig.send(1, -45, 6);
+    let status = rig.monitor.status();
+    assert!(status.ready && status.preview.is_some());
+    assert_ne!(status.preview, Some(status.message));
+    assert_eq!(rig.session.requests.get(), 0);
+    rig.monitor.command(Command::Measure(Position::Desk));
+    assert_eq!(rig.monitor.status().preview, None);
+    rig.send(1, -50, 4);
+    rig.monitor.notice(Notice::Locked);
+    assert!(rig.monitor.status().calibration.interrupted());
+    assert!(!rig.monitor.status().ready);
+}

@@ -5,6 +5,7 @@ use std::{collections::VecDeque, time::Duration};
 pub const FRESH: Duration = Duration::from_secs(3);
 const WINDOW: usize = 5;
 pub const SAMPLES: usize = 7;
+const FIRST_SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reference {
@@ -97,7 +98,8 @@ pub struct Calibration {
     desk: Vec<i16>,
     away: Vec<i16>,
     capture: Option<Position>,
-    last: Option<Duration>,
+    interrupted: bool,
+    last: Duration,
 }
 
 impl Calibration {
@@ -109,7 +111,8 @@ impl Calibration {
         }
         self.away.clear();
         self.capture = Some(position);
-        self.last = now.checked_sub(Duration::from_nanos(1));
+        self.interrupted = false;
+        self.last = now;
     }
 
     pub fn progress(&self) -> (usize, usize) {
@@ -120,22 +123,50 @@ impl Calibration {
         self.capture
     }
 
+    pub fn interrupted(&self) -> bool {
+        self.interrupted
+    }
+
+    pub fn interrupt(&mut self) {
+        if let Some(position) = self.capture.take() {
+            self.values(position).clear();
+            self.interrupted = true;
+        }
+    }
+
+    fn values(&mut self, position: Position) -> &mut Vec<i16> {
+        match position {
+            Position::Desk => &mut self.desk,
+            Position::Away => &mut self.away,
+        }
+    }
+
+    /// A partial series cannot span a stale signal, a pause or a session change.
+    pub fn expire(&mut self, now: Duration) {
+        let Some(position) = self.capture else { return };
+        let timeout = if self.values(position).is_empty() {
+            FIRST_SAMPLE_TIMEOUT
+        } else {
+            FRESH
+        };
+        if now < self.last || now - self.last >= timeout {
+            self.interrupt();
+        }
+    }
+
     /// One sample per 300 ms at most. Seven packets in a burst are not a measurement.
     pub fn record(&mut self, sample: Reading, device: Reference, now: Duration) {
-        let values = match self.capture {
-            Some(Position::Desk) => &mut self.desk,
-            Some(Position::Away) => &mut self.away,
-            None => return,
-        };
+        self.expire(now);
+        let Some(position) = self.capture else { return };
         if !sample.valid(device, now)
-            || self.last.is_some_and(|last| {
-                sample.at <= last
-                    || (!values.is_empty() && sample.at - last < Duration::from_millis(300))
-            })
+            || sample.at < self.last
+            || (!self.values(position).is_empty()
+                && sample.at - self.last < Duration::from_millis(300))
         {
             return;
         }
-        self.last = Some(sample.at);
+        self.last = sample.at;
+        let values = self.values(position);
         values.push(sample.dbm);
         if values.len() == SAMPLES {
             values.sort_unstable();

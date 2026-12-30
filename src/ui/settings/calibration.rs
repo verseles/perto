@@ -97,6 +97,19 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         samples = samples.child(item);
     }
     pane = pane.child(samples);
+    if calibration.interrupted() {
+        pane = pane.child(
+            copy(
+                "Coleta interrompida. Confira o sinal e repita a medição incompleta.",
+                13.,
+                p.amber,
+            )
+            .key("measurement-interrupted")
+            .w_full()
+            .wrap()
+            .role("status"),
+        );
+    }
     if calibration.complete() {
         let (message, color) = if calibration.thresholds().is_none() {
             (

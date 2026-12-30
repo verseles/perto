@@ -52,6 +52,9 @@ pub struct Snapshot {
     pub rules: Rules,
     pub phase: Phase,
     pub message: &'static str,
+    pub countdown: Option<u64>,
+    /// Retain the latest predicted action through the return to the desk.
+    pub preview: Option<&'static str>,
     pub paused: bool,
     pub ready: bool,
     pub calibration: Calibration,
@@ -67,6 +70,8 @@ impl Snapshot {
             rules,
             phase: Phase::Open,
             message: "Procurando anúncios de aparelhos pareados…",
+            countdown: None,
+            preview: None,
             paused: false,
             ready: false,
             calibration: Calibration::default(),
@@ -143,6 +148,8 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.message = failure.message();
         self.status.ready = false;
         self.status.phase = Phase::Password;
+        self.status.countdown = None;
+        self.status.preview = None;
         self.status.rssi = None;
         self.status.devices.clear();
         self.status.calibration = Calibration::default();
@@ -166,12 +173,18 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                         return;
                     }
                 }
-                Mode::Reading => policy.preview(),
+                Mode::Reading => {
+                    policy.preview();
+                    self.status.preview = Some(policy.history()[0].reason);
+                }
                 Mode::Unavailable(_) => return,
             }
         }
         self.status.rssi = policy.rssi();
         self.status.phase = policy.phase();
+        self.status.countdown = policy
+            .remaining()
+            .map(|d| d.as_secs() + u64::from(d.subsec_nanos() != 0));
         self.status.message = policy.history()[0].reason;
         self.status.paused = policy.paused();
         self.status.rules = policy.rules();
@@ -197,6 +210,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                     self.fault(Failure::Identity);
                     return;
                 };
+                self.status.preview = None;
                 self.status.selected = Some(candidate.device.clone());
                 self.status.calibration = Calibration::default();
                 self.policy = Some(Policy::new(
@@ -211,11 +225,13 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                     self.fault(Failure::Read);
                     return;
                 }
+                self.status.preview = None;
                 self.status.rules = rules;
                 self.update(now, Event::Configure(rules));
             }
-            Command::Measure(position) if self.policy.is_some() => {
+            Command::Measure(position) if self.policy.is_some() && !self.status.paused => {
                 self.status.mode = Mode::Reading;
+                self.status.preview = None;
                 self.status.calibration.start(position, now);
                 self.status.ready = false;
             }
@@ -224,15 +240,22 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 self.update(now, Event::Tick);
                 if self.status.ready {
                     self.status.mode = Mode::Armed;
+                    self.status.preview = None;
                 }
             }
-            Command::Pause(pause) => self.update(now, Event::Pause(pause)),
+            Command::Pause(pause) => {
+                if pause {
+                    self.status.calibration.interrupt();
+                }
+                self.update(now, Event::Pause(pause));
+            }
             Command::Disarm => self.status.mode = Mode::Reading,
             _ => {}
         }
     }
 
     pub fn notice(&mut self, notice: Notice) {
+        self.status.calibration.interrupt();
         match notice {
             Notice::Locked => self.update(self.clock.now(), Event::LockConfirmed),
             Notice::Unlocked => self.update(self.clock.now(), Event::SystemOpened),
@@ -255,6 +278,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             return;
         }
         self.last_tick = now;
+        self.status.calibration.expire(now);
         for reading in readings {
             let Reference::PublicAddress(address) = reading.device else {
                 continue;
