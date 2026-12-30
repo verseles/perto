@@ -241,6 +241,13 @@ impl Policy {
         }
     }
 
+    pub(crate) fn preview(&mut self) {
+        self.reset(
+            Phase::Open,
+            "Somente leitura. O Perto teria solicitado o bloqueio.",
+        );
+    }
+
     fn confirm(&mut self) {
         if self.phase != Phase::Pending {
             self.reset(

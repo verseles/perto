@@ -92,7 +92,7 @@ pub struct Thresholds {
 }
 
 /// Calibration is deliberately ephemeral. A change of device creates a new measurement.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Calibration {
     desk: Vec<i16>,
     away: Vec<i16>,
@@ -145,6 +145,13 @@ impl Calibration {
 
     pub fn complete(&self) -> bool {
         self.desk.len() == SAMPLES && self.away.len() == SAMPLES
+    }
+
+    pub fn accepts(&self, rules: Rules) -> bool {
+        self.thresholds().is_some()
+            && rules.valid()
+            && rules.near_dbm <= self.desk[1]
+            && rules.far_dbm >= self.away[SAMPLES - 2]
     }
 
     pub fn thresholds(&self) -> Option<Thresholds> {
