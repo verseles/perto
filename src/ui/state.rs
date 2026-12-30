@@ -58,9 +58,7 @@ pub(super) struct Dashboard {
     focused: bool,
     #[cfg(windows)]
     pub handle: Option<rune::AppHandle<Self>>,
-    #[cfg(windows)]
-    worker: Option<perto::windows::Worker>,
-    #[cfg(windows)]
+    pub(super) live_send: Option<Box<dyn Fn(Command) -> bool + Send + Sync>>,
     generation: u64,
 }
 
@@ -100,9 +98,7 @@ impl Dashboard {
             focused: true,
             #[cfg(windows)]
             handle: None,
-            #[cfg(windows)]
-            worker: None,
-            #[cfg(windows)]
+            live_send: None,
             generation: 0,
         }
     }
@@ -122,9 +118,7 @@ impl Dashboard {
     }
 
     pub fn rules(&self) -> Rules {
-        self.live
-            .as_ref()
-            .map_or(self.prefs.rules, |live| live.rules)
+        self.prefs.rules
     }
 
     pub fn paused(&self) -> bool {
@@ -241,30 +235,47 @@ impl Dashboard {
     }
 
     fn stop_worker(&mut self) {
-        #[cfg(windows)]
-        {
-            self.generation += 1;
-            self.worker = None;
-        }
+        self.generation += 1;
+        self.live_send = None;
         self.live = None;
     }
 
-    #[cfg(not(windows))]
-    fn live_command(&mut self, _: Command) {}
-
-    #[cfg(windows)]
     fn live_command(&mut self, command: Command) {
         if self.storage != Storage::Ready && matches!(command, Command::Arm) {
             return;
         }
-        if let Some(worker) = &self.worker
-            && !worker.send(command)
+        if let Some(send) = &self.live_send
+            && !send(command)
             && let Some(live) = &mut self.live
             && !matches!(live.mode, Mode::Unavailable(_))
         {
             live.mode = Mode::Unavailable(perto::session::Failure::Read);
             live.message = perto::session::Failure::Read.message();
         }
+    }
+
+    #[cfg(any(windows, test))]
+    pub(super) fn accept_snapshot(&mut self, generation: u64, snapshot: Snapshot) -> bool {
+        if self.generation != generation {
+            return false;
+        }
+        // Only a newly completed measurement can propose rule changes.
+        // A late status refresh must not undo edits already queued by the UI.
+        if snapshot.rules != self.prefs.rules
+            && snapshot.calibration.thresholds().is_some()
+            && self.live.as_ref().is_some_and(|old| {
+                old.rules == self.prefs.rules && old.calibration != snapshot.calibration
+            })
+        {
+            self.prefs.rules = snapshot.rules;
+            self.sim.act(Action::Configure(snapshot.rules));
+            self.save();
+            if self.storage != Storage::Ready {
+                return true;
+            }
+        }
+        self.live = Some(snapshot);
+        true
     }
 
     #[cfg(windows)]
@@ -277,23 +288,9 @@ impl Dashboard {
         let generation = self.generation;
         let mut initial = Snapshot::new(self.prefs.rules);
         match Worker::start(self.prefs.rules, move |snapshot| {
-            handle.update_if(move |s, _| {
-                if s.generation != generation {
-                    return false;
-                }
-                if snapshot.rules != s.prefs.rules && snapshot.calibration.complete() {
-                    s.prefs.rules = snapshot.rules;
-                    s.sim.act(Action::Configure(snapshot.rules));
-                    s.save();
-                    if s.storage != Storage::Ready {
-                        return true;
-                    }
-                }
-                s.live = Some(snapshot);
-                true
-            });
+            handle.update_if(move |s, _| s.accept_snapshot(generation, snapshot));
         }) {
-            Ok(worker) => self.worker = Some(worker),
+            Ok(worker) => self.live_send = Some(Box::new(move |cmd| worker.send(cmd))),
             Err(_) => {
                 initial.mode = Mode::Unavailable(Failure::Read);
                 initial.message = Failure::Read.message();

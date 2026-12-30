@@ -204,3 +204,5 @@ fn recovery_requires_an_explicit_click_and_a_writable_location() {
     assert!(rt.state.storage == Storage::Failed);
     assert!(rt.state.live.is_none());
 }
+
+mod live;

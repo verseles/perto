@@ -92,7 +92,7 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
 fn device(s: &Dashboard, p: Style) -> El {
     let mut pane = col().gap(15.);
     if let Some(live) = &s.live {
-        return pane.child(observation(live, p));
+        return pane.child(observation(live, p).key("observation"));
     }
     let intro =
         "Escolha um exemplo para calibrar o sinal e testar as regras sem acessar o Bluetooth.";
@@ -198,6 +198,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
                 13.,
                 p.soft,
             )
+            .key("no-devices")
             .w_full()
             .wrap(),
         );
@@ -228,7 +229,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
         );
     }
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
-        list = list.child(calibration::consent(live, p));
+        list = list.child(calibration::consent(live, p).key("device-consent"));
     }
     #[cfg(windows)]
     if matches!(live.mode, Mode::Unavailable(_)) {
