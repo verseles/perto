@@ -49,16 +49,45 @@ fn read_error(err: Error) -> Failure {
 }
 
 fn parse_address(value: &str) -> Option<u64> {
-    let digits = value.replace([':', '-'], "");
-    if digits.len() != 12 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
+    let bytes = value.as_bytes();
+    match bytes.len() {
+        12 if bytes.iter().all(u8::is_ascii_hexdigit) => {}
+        17 if matches!(bytes[2], b':' | b'-')
+            && bytes.iter().enumerate().all(|(i, b)| {
+                if i % 3 == 2 {
+                    *b == bytes[2]
+                } else {
+                    b.is_ascii_hexdigit()
+                }
+            }) => {}
+        _ => return None,
     }
+    let digits = value.replace([':', '-'], "");
     u64::from_str_radix(&digits, 16)
         .ok()
         .filter(|&n| n != 0 && n != 0xffff_ffff_ffff)
 }
 
 type Catalog = BTreeMap<String, Device>;
+
+fn endpoint_address(info: &DeviceInformation) -> Option<u64> {
+    let address = info
+        .Properties()
+        .and_then(|p| p.Lookup(&ADDRESS.into()))
+        .and_then(|v| v.cast::<IPropertyValue>())
+        .and_then(|v| v.GetString())
+        .ok()?;
+    parse_address(&address.to_string_lossy())
+}
+
+fn conflicting_endpoint(catalog: &Catalog, id: &str, current: Option<u64>) -> bool {
+    match catalog.get(id) {
+        Some(known) => current != Some(known.address),
+        None => catalog
+            .values()
+            .any(|device| Some(device.address) == current),
+    }
+}
 
 fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Failure> {
     let devices = DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(
@@ -78,15 +107,7 @@ fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Fa
         {
             continue;
         }
-        let Ok(address) = info
-            .Properties()
-            .and_then(|p| p.Lookup(&ADDRESS.into()))
-            .and_then(|v| v.cast::<IPropertyValue>())
-            .and_then(|v| v.GetString())
-        else {
-            continue;
-        };
-        let Some(address) = parse_address(&address.to_string_lossy()) else {
+        let Some(address) = endpoint_address(&info) else {
             continue;
         };
         let name: String = info
@@ -308,26 +329,38 @@ impl Bluetooth {
                 ),
             )
             .map_err(read_error)?;
+        let updated_queue = queue.clone();
+        let known = catalog.clone();
         let updated = endpoints
             .Updated(
                 &TypedEventHandler::<DeviceWatcher, DeviceInformationUpdate>::new(
                     move |_, args| {
                         if args
                             .ok()
-                            .and_then(|u| identity_changed(u, &catalog))
+                            .and_then(|u| identity_changed(u, &known))
                             .unwrap_or(true)
                         {
-                            queue.send(Err(Failure::Identity));
+                            updated_queue.send(Err(Failure::Identity));
                         }
                         Ok(())
                     },
                 ),
             )
             .map_err(read_error)?;
-        // Discovery is intentionally a snapshot. A newly paired device requires a fresh scan.
+        // Added also replays existing endpoints. Check for changes between
+        // enumeration and subscription, or a second endpoint claiming a known address.
         let added = endpoints
             .Added(&TypedEventHandler::<DeviceWatcher, DeviceInformation>::new(
-                |_, _| Ok(()),
+                move |_, args| {
+                    let conflict = args.ok().and_then(|info| {
+                        let id = info.Id()?.to_string_lossy();
+                        Ok(conflicting_endpoint(&catalog, &id, endpoint_address(info)))
+                    });
+                    if conflict.unwrap_or(true) {
+                        queue.send(Err(Failure::Identity));
+                    }
+                    Ok(())
+                },
             ))
             .map_err(read_error)?;
         let ble = Self {
@@ -379,5 +412,43 @@ impl Drop for Bluetooth {
         let _ = self.endpoints.RemoveAdded(self.added);
         let _ = self.endpoints.Stop();
         let _ = self.watcher.Stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accept_only_complete_unambiguous_bluetooth_addresses() {
+        for value in ["A0:1b:2c:3d:4e:5f", "a0-1B-2c-3d-4e-5f", "A01B2C3D4E5F"] {
+            assert_eq!(parse_address(value), Some(0xa01b_2c3d_4e5f));
+        }
+        for bad in [
+            "",
+            "000000000000",
+            "ff:ff:ff:ff:ff:ff",
+            "a0:1b2c3d4e5f",
+            "a0:1b-2c:3d:4e:5f",
+            "a0:1b:2c:3d:4e:ZZ",
+        ] {
+            assert_eq!(parse_address(bad), None);
+        }
+    }
+
+    #[test]
+    fn endpoint_changes_and_new_address_collisions_invalidate_observation() {
+        let catalog = Catalog::from([(
+            "a".into(),
+            Device {
+                address: 42,
+                name: "Watch".into(),
+            },
+        )]);
+        assert!(!conflicting_endpoint(&catalog, "a", Some(42)));
+        assert!(!conflicting_endpoint(&catalog, "b", Some(43)));
+        assert!(conflicting_endpoint(&catalog, "b", Some(42)));
+        assert!(conflicting_endpoint(&catalog, "a", None));
+        assert!(conflicting_endpoint(&catalog, "a", Some(43)));
     }
 }
