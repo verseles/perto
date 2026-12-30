@@ -1,3 +1,4 @@
+mod desktop;
 mod home;
 mod icons;
 mod settings;
@@ -21,6 +22,18 @@ fn app() -> App<Dashboard> {
             ("inicio", Dashboard::scene_home),
             ("regras", Dashboard::scene_rules),
             ("teste", Dashboard::scene_test),
+            ("opcoes", |s| {
+                s.scene_rules();
+                s.section = Section::Options;
+            }),
+            ("acessibilidade", |s| {
+                s.scene_rules();
+                s.section = Section::Options;
+                s.prefs.options.high_contrast = true;
+                s.prefs.options.large_controls = true;
+                s.prefs.options.reduce_motion = true;
+                s.prefs.options.history = true;
+            }),
             ("primeiro-uso", |s| *s = Dashboard::isolated()),
             ("celular", |s| {
                 s.scene_home();
@@ -41,26 +54,19 @@ fn app() -> App<Dashboard> {
 }
 
 pub fn run() {
-    rune::set_app_id("com.verseles.perto");
+    rune::set_app_id(desktop::ID);
     let app = app();
     // Tooling never reads/writes personal settings and never receives the live handle.
     if std::env::args_os().len() > 1 {
         app.run();
         return;
     }
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let handle = app.handle();
-    app.init(move || {
-        let state = Dashboard::load();
-        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        let state = {
-            let mut state = state;
-            state.handle = Some(handle);
-            state
-        };
-        state
-    })
-    .run();
+    let mut state = Dashboard::load();
+    state.connect(handle.clone());
+    app.init(move || state)
+        .on_ready(move |_| handle.update(|s, _| s.ready()))
+        .run();
 }
 
 /// The packaged release can exercise its actual UI without enabling Rune CLI tooling.
@@ -84,8 +90,12 @@ pub fn smoke() {
 
 fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
     let (w, _) = cx.window_size();
-    let p = Style::new(cx.system_dark(), w);
-    cx.focus_ring(2., 2., p.accent);
+    let options = s.prefs.options;
+    let contrast = options.high_contrast || cx.system_increased_contrast();
+    let reduced = options.reduce_motion || cx.system_reduced_motion();
+    cx.reduced_motion(reduced);
+    let p = Style::new(cx.system_dark(), w, options.large_controls, contrast);
+    cx.focus_ring(if contrast { 3. } else { 2. }, 2., p.accent);
     let (id, body) = match s.page {
         Page::Home => ("home-scroll", home::view(s, p)),
         Page::Settings => ("settings-scroll", settings::view(s, p)),

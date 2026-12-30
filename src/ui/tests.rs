@@ -206,3 +206,85 @@ fn recovery_requires_an_explicit_click_and_a_writable_location() {
 }
 
 mod live;
+
+fn focused_enter(rt: &mut Ui, id: &'static str) {
+    rt.update(|_, tx| tx.focus_and_reveal(id, true));
+    for _ in 0..30 {
+        rt.frame(1. / 60.);
+    }
+    let (_, y) = rt.find(id).expect(id);
+    assert!((68.0..MIN.1).contains(&y), "{id} hidden at {y}");
+    press(rt, Key::Enter);
+}
+
+#[test]
+fn settings_persist_but_test_decisions_and_identifiers_never_enter_local_activity() {
+    use perto::{
+        activity::Event,
+        monitor::{Device, Snapshot},
+        preferences::{self, Retention},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    let log = dir.path().join("activity.json");
+    let mut rt = runtime(MIN, true);
+    rt.update(|s, _| *s = Dashboard::load_at(Some(path.clone())));
+    rt.frame(1. / 60.);
+    click(&mut rt, "section-options");
+    assert_eq!(rt.state.section, Section::Options);
+    for id in [
+        "history-enable",
+        "retention-day",
+        "contrast",
+        "large",
+        "motion",
+    ] {
+        focused_enter(&mut rt, id);
+    }
+    let options = preferences::load(&path).unwrap().options;
+    assert!(options.high_contrast && options.reduce_motion && options.large_controls);
+    assert!(options.history && !options.notifications);
+    assert_eq!(options.retention, Retention::Day);
+    assert!(!log.exists());
+
+    click(&mut rt, "nav-test");
+    for id in ["password", "move", "wait"] {
+        click(&mut rt, id);
+    }
+    assert!(!log.exists());
+    rt.update(|s, _| {
+        let mut live = Snapshot::new(s.rules());
+        s.live = Some(live.clone());
+        live.selected = Some(Device {
+            id: 0xdeadbeef,
+            name: "private example".into(),
+        });
+        s.accept_snapshot(0, live.clone());
+        for level in -55..-45 {
+            live.rssi = Some(level);
+            s.accept_snapshot(0, live.clone());
+        }
+    });
+    assert_eq!(rt.state.history.entries().len(), 1);
+    assert_eq!(rt.state.history.entries()[0].event, Event::Selected);
+    let saved = std::fs::read_to_string(&log).unwrap();
+    assert!(!saved.contains("private") && !saved.contains("3735928559"));
+    let mut rt = runtime(MIN, true);
+    rt.update(|s, _| *s = Dashboard::load_at(Some(path)));
+    rt.frame(1. / 60.);
+    assert!(rt.state.live.is_none());
+    assert_eq!(rt.state.history.entries().len(), 1);
+    click(&mut rt, "section-options");
+    for id in ["view-history", "clear-history", "keep-history"] {
+        focused_enter(&mut rt, id);
+    }
+    assert!(log.exists());
+    for id in ["clear-history", "delete-history", "history-back"] {
+        focused_enter(&mut rt, id);
+    }
+    assert!(!log.exists());
+    rt.update(|s, _| s.record(Event::Confirmed));
+    assert!(log.exists());
+    focused_enter(&mut rt, "history-enable");
+    assert!(!rt.state.prefs.options.history && !log.exists());
+}

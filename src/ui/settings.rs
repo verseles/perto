@@ -1,4 +1,5 @@
 mod calibration;
+mod options;
 mod rules;
 
 use super::{icons, state::*, style::*};
@@ -24,13 +25,20 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
             Section::Calibration,
         ),
         ("section-rules", "Regras", &icons::SETTINGS, Section::Rules),
+        (
+            "section-options",
+            "Opções",
+            &icons::OPTIONS,
+            Section::Options,
+        ),
     ] {
-        let selected = s.section == section;
+        let selected =
+            s.section == section || (s.section == Section::Activity && section == Section::Options);
         let ink = if selected { p.accent } else { p.soft };
         tabs = tabs.child(
             control(row(), id, title, Intent::Section(section))
                 .grow(1.)
-                .h(35.)
+                .h(if p.large { 44. } else { 35. })
                 .radius(9.)
                 .center()
                 .gap(8.)
@@ -59,6 +67,8 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         Section::Device => device(s, p).key("devices-pane"),
         Section::Calibration => calibration::view(s, p).key("calibration-pane"),
         Section::Rules => rules::view(s, p).key("rules-pane"),
+        Section::Options => options::view(s, p).key("options-pane"),
+        Section::Activity => options::activity(s, p).key("activity-pane"),
     };
     let mut page = col()
         .w_full()
