@@ -6,3 +6,5 @@ pub mod rules;
 pub mod session;
 pub mod signal;
 pub mod simulator;
+#[cfg(windows)]
+pub mod windows;
