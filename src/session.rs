@@ -18,7 +18,50 @@ impl LockError {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Notice {
+    Locked,
+    Unlocked,
+    Failed(Failure),
+}
+
+/// BLE can remain useful in read-only mode when session control is unavailable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limitation {
+    Desktop,
+    Logind,
+    Locker,
+    MacSession,
+}
+
+impl Limitation {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Desktop => {
+                "Somente leitura. Use uma sessão local do GNOME ou KDE em Wayland ou X11."
+            }
+            Self::Logind => {
+                "O logind não confirmou uma sessão gráfica local ativa. Bloqueio indisponível."
+            }
+            Self::Locker => {
+                "Não foi possível verificar o bloqueador da área de trabalho. Somente leitura."
+            }
+            Self::MacSession => {
+                "O macOS permite medir o sinal. Esta versão não pode confirmar um bloqueio seguro nessa sessão."
+            }
+        }
+    }
+}
+
 pub trait Session {
+    fn limitation(&self) -> Option<Limitation> {
+        None
+    }
+
+    fn notices(&mut self, _pending: bool) -> Vec<Notice> {
+        Vec::new()
+    }
+
     /// Success means the request was submitted. Confirmation is a separate notification.
     fn request_lock(&mut self) -> Result<(), LockError>;
 }
@@ -61,10 +104,10 @@ pub enum Failure {
 impl Failure {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Permission => "Acesso ao Bluetooth negado. Confira as permissões do Windows.",
+            Self::Permission => "Acesso ao Bluetooth negado. Confira as permissões do sistema.",
             Self::Radio => "Rádio Bluetooth LE desligado ou incompatível.",
             Self::Read => "A leitura Bluetooth foi interrompida. Inicie uma nova observação.",
-            Self::Session => "Sessão indisponível. Verifique o acesso local ao Windows.",
+            Self::Session => "Sessão indisponível. Verifique a sessão local e tente novamente.",
             Self::Identity => "Referência alterada ou instável. Selecione o aparelho novamente.",
             Self::Lock(error) => error.message(),
         }

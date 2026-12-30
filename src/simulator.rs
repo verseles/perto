@@ -1,5 +1,5 @@
 //! The experiment owns a virtual clock and acknowledges its own requests.
-//! It cannot receive a session adapter or send an event to the Windows worker.
+//! It cannot receive a session adapter or send an event to the native worker.
 use crate::{
     clock::{Clock, VirtualClock},
     policy::{Effect, Event, Phase, Policy},

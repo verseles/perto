@@ -25,7 +25,7 @@ impl Clock for Desk {
 impl Source for Desk {
     fn poll(&mut self) -> Result<Vec<Reading>, Failure> {
         Ok(vec![Reading {
-            device: Reference::PublicAddress(42),
+            device: Reference::Native(42),
             at: self.now(),
             dbm: self.strength.get(),
         }])
@@ -81,7 +81,7 @@ fn consent_preview_and_late_monitor_updates_through_the_real_window() {
             desk.clone(),
             desk.clone(),
             vec![Device {
-                address: 42,
+                id: 42,
                 name: "Relógio".into(),
             }],
             Rules::default(),

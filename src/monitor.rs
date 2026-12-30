@@ -3,14 +3,15 @@ use crate::{
     clock::Clock,
     policy::{Effect, Event, Phase, Policy},
     rules::Rules,
-    session::{Failure, Session},
+    session::{Failure, Limitation, Session},
     signal::{Calibration, FRESH, Position, Reading, Reference},
 };
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Device {
-    pub address: u64,
+    /// Unique within one observation only. Never persisted or used for authentication.
+    pub id: u64,
     pub name: String,
 }
 
@@ -31,21 +32,21 @@ pub enum Command {
     Pause(bool),
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum Notice {
-    Locked,
-    Unlocked,
-    Failed(Failure),
-}
+pub use crate::session::Notice;
 
 /// An adapter must check its health even when there are no advertisements.
 pub trait Source {
     fn poll(&mut self) -> Result<Vec<Reading>, Failure>;
+    /// For platforms that learn opaque device handles from the first advertisement.
+    fn take_discoveries(&mut self) -> Vec<Device> {
+        Vec::new()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub mode: Mode,
+    pub limitation: Option<Limitation>,
     pub devices: Vec<Device>,
     pub selected: Option<Device>,
     pub rssi: Option<i16>,
@@ -64,6 +65,7 @@ impl Snapshot {
     pub fn new(rules: Rules) -> Self {
         Self {
             mode: Mode::Reading,
+            limitation: None,
             devices: Vec::new(),
             selected: None,
             rssi: None,
@@ -87,6 +89,15 @@ struct Candidate {
 }
 
 impl Candidate {
+    fn new(device: Device) -> Self {
+        Self {
+            device,
+            first: Duration::ZERO,
+            latest: None,
+            count: 0,
+        }
+    }
+
     fn observe(&mut self, at: Duration) {
         if self.latest.is_some_and(|last| at <= last) {
             return;
@@ -119,15 +130,9 @@ pub struct Monitor<C, R, S> {
 
 impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
     pub fn new(clock: C, source: R, session: S, paired: Vec<Device>, rules: Rules) -> Self {
-        let catalog = paired
-            .into_iter()
-            .map(|device| Candidate {
-                device,
-                first: Duration::ZERO,
-                latest: None,
-                count: 0,
-            })
-            .collect();
+        let mut status = Snapshot::new(rules);
+        status.limitation = session.limitation();
+        let catalog = paired.into_iter().map(Candidate::new).collect();
         Self {
             last_tick: clock.now(),
             clock,
@@ -135,7 +140,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             session,
             catalog,
             policy: None,
-            status: Snapshot::new(rules),
+            status,
         }
     }
 
@@ -188,7 +193,8 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.message = policy.history()[0].reason;
         self.status.paused = policy.paused();
         self.status.rules = policy.rules();
-        self.status.ready = !policy.paused()
+        self.status.ready = self.status.limitation.is_none()
+            && !policy.paused()
             && policy.phase() == Phase::Open
             && policy.stable_near()
             && self.status.calibration.accepts(policy.rules());
@@ -200,12 +206,12 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         }
         let now = self.clock.now();
         match command {
-            Command::Select(address) => {
+            Command::Select(id) => {
                 self.status.mode = Mode::Reading;
                 let Some(candidate) = self
                     .catalog
                     .iter()
-                    .find(|c| c.device.address == address && c.stable(now))
+                    .find(|c| c.device.id == id && c.stable(now))
                 else {
                     self.fault(Failure::Identity);
                     return;
@@ -213,10 +219,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 self.status.preview = None;
                 self.status.selected = Some(candidate.device.clone());
                 self.status.calibration = Calibration::default();
-                self.policy = Some(Policy::new(
-                    Reference::PublicAddress(address),
-                    self.status.rules,
-                ));
+                self.policy = Some(Policy::new(Reference::Native(id), self.status.rules));
                 self.update(now, Event::SystemOpened);
             }
             Command::Configure(rules) => {
@@ -254,6 +257,12 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         }
     }
 
+    pub fn check_session(&mut self) {
+        for notice in self.session.notices(self.status.phase == Phase::Pending) {
+            self.notice(notice);
+        }
+    }
+
     pub fn notice(&mut self, notice: Notice) {
         self.status.calibration.interrupt();
         match notice {
@@ -278,35 +287,35 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             return;
         }
         self.last_tick = now;
+        for device in self.source.take_discoveries() {
+            if self
+                .catalog
+                .iter()
+                .any(|known| known.device.id == device.id)
+            {
+                return self.fault(Failure::Identity);
+            }
+            self.catalog.push(Candidate::new(device));
+        }
         self.status.calibration.expire(now);
         for reading in readings {
-            let Reference::PublicAddress(address) = reading.device else {
+            let Reference::Native(id) = reading.device else {
                 continue;
             };
             if !reading.valid(reading.device, now) {
                 continue;
             }
-            let Some(candidate) = self
-                .catalog
-                .iter_mut()
-                .find(|c| c.device.address == address)
-            else {
+            let Some(candidate) = self.catalog.iter_mut().find(|c| c.device.id == id) else {
                 continue;
             };
             candidate.observe(reading.at);
-            if self
-                .status
-                .selected
-                .as_ref()
-                .is_none_or(|d| d.address != address)
-                || self.status.paused
-            {
+            if self.status.selected.as_ref().is_none_or(|d| d.id != id) || self.status.paused {
                 continue;
             }
             if self.status.calibration.capturing().is_some() {
                 self.status
                     .calibration
-                    .record(reading, Reference::PublicAddress(address), now);
+                    .record(reading, Reference::Native(id), now);
                 if let Some(thresholds) = self.status.calibration.thresholds() {
                     // Use this poll's time for the entire batch. Reading the clock
                     // again here would make the next sample look like a rollback.

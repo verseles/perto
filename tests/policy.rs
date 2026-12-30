@@ -6,7 +6,7 @@ use perto::{
 };
 use std::time::Duration;
 
-const ID: Reference = Reference::PublicAddress(42);
+const ID: Reference = Reference::Native(42);
 const KEY: Event = Event::FreshKey(Some(Shortcut::Space));
 const HOUR: u64 = 3_600_000;
 
@@ -81,11 +81,7 @@ fn boundaries_confirmation_and_wrong_or_stale_reference() {
     assert_eq!(p.phase(), Phase::Pending);
     p.apply(ms(16_100), Event::LockConfirmed);
     assert_eq!(p.phase(), Phase::Locked);
-    for (device, t) in [
-        (ID, 16_050),
-        (Reference::PublicAddress(81), 16_900),
-        (ID, 12_000),
-    ] {
+    for (device, t) in [(ID, 16_050), (Reference::Native(81), 16_900), (ID, 12_000)] {
         p.apply(
             ms(17_000),
             Event::Sample(Reading {
@@ -260,7 +256,7 @@ fn external_boundaries_and_changed_device_never_authorize_return() {
         assert_eq!(p.phase(), Phase::Password);
     }
     let mut p = returned(Rules::default());
-    p.apply(ms(20_000), Event::Change(Reference::PublicAddress(43)));
+    p.apply(ms(20_000), Event::Change(Reference::Native(43)));
     sample(&mut p, 21_000, -55);
     assert_eq!(p.rssi(), None);
     assert_eq!(p.phase(), Phase::Password);

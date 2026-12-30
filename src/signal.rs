@@ -10,7 +10,8 @@ const FIRST_SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reference {
     Example(Example),
-    PublicAddress(u64),
+    /// An ephemeral native reference scoped to the source that created it.
+    Native(u64),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -203,10 +204,48 @@ impl Calibration {
     }
 }
 
+#[cfg(any(windows, test))]
+pub(crate) fn parse_address(value: &str) -> Option<u64> {
+    let bytes = value.as_bytes();
+    match bytes.len() {
+        12 if bytes.iter().all(u8::is_ascii_hexdigit) => {}
+        17 if matches!(bytes[2], b':' | b'-')
+            && bytes.iter().enumerate().all(|(i, b)| {
+                if i % 3 == 2 {
+                    *b == bytes[2]
+                } else {
+                    b.is_ascii_hexdigit()
+                }
+            }) => {}
+        _ => return None,
+    }
+    let digits = value.replace([':', '-'], "");
+    u64::from_str_radix(&digits, 16)
+        .ok()
+        .filter(|&n| n != 0 && n != 0xffff_ffff_ffff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ID: Reference = Reference::PublicAddress(7);
+    #[test]
+    fn accept_only_complete_unambiguous_bluetooth_addresses() {
+        for value in ["A0:1b:2c:3d:4e:5f", "a0-1B-2c-3d-4e-5f", "A01B2C3D4E5F"] {
+            assert_eq!(parse_address(value), Some(0xa01b_2c3d_4e5f));
+        }
+        for bad in [
+            "",
+            "000000000000",
+            "ff:ff:ff:ff:ff:ff",
+            "a0:1b2c3d4e5f",
+            "a0:1b-2c:3d:4e:5f",
+            "a0:1b:2c:3d:4e:ZZ",
+        ] {
+            assert_eq!(parse_address(bad), None);
+        }
+    }
+
+    const ID: Reference = Reference::Native(7);
     fn reading(ms: u64, dbm: i16) -> Reading {
         Reading {
             device: ID,
@@ -237,7 +276,7 @@ mod tests {
         ] {
             assert!(!f.push(r, ID, now));
         }
-        assert!(!f.push(reading(4500, -42), Reference::PublicAddress(8), now));
+        assert!(!f.push(reading(4500, -42), Reference::Native(8), now));
         f.expire(Duration::from_millis(6000));
         assert_eq!(f.median(), Some(-49));
         assert_eq!(

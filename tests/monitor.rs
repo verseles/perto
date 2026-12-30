@@ -4,7 +4,7 @@ use perto::{
     policy::Phase,
     preferences::Example,
     rules::Rules,
-    session::{Failure, LockError, Session},
+    session::{Failure, Limitation, LockError, Session},
     signal::{Position, Reading, Reference},
     simulator::{Action, Level, Simulator},
 };
@@ -42,9 +42,14 @@ impl Source for Radio {
 struct SessionSpy {
     requests: Rc<Cell<u32>>,
     error: Rc<Cell<Option<LockError>>>,
+    restriction: Option<Limitation>,
 }
 
 impl Session for SessionSpy {
+    fn limitation(&self) -> Option<Limitation> {
+        self.restriction
+    }
+
     fn request_lock(&mut self) -> Result<(), LockError> {
         self.requests.set(self.requests.get() + 1);
         self.error.get().map_or(Ok(()), Err)
@@ -60,13 +65,20 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::with_limit(None)
+    }
+
+    fn with_limit(restriction: Option<Limitation>) -> Self {
         let radio = Radio::default();
         let clock = FakeClock::default();
-        let session = SessionSpy::default();
+        let session = SessionSpy {
+            restriction,
+            ..SessionSpy::default()
+        };
         let devices = [1, 2]
             .into_iter()
-            .map(|address| Device {
-                address,
+            .map(|id| Device {
+                id,
                 name: "Same name".into(),
             })
             .collect();
@@ -96,7 +108,7 @@ impl Rig {
         for _ in 0..n {
             self.radio.readings.borrow_mut().push(Reading {
                 at: self.clock.now() + Duration::from_secs(1),
-                device: Reference::PublicAddress(id),
+                device: Reference::Native(id),
                 dbm,
             });
             self.tick(1);
@@ -262,7 +274,7 @@ fn a_newer_packet_in_the_same_poll_can_cancel_an_expiring_departure() {
     assert_eq!(rig.monitor.status().phase, Phase::Leaving);
     for (millis, dbm) in [(900, -90), (990, -50)] {
         rig.radio.readings.borrow_mut().push(Reading {
-            device: Reference::PublicAddress(1),
+            device: Reference::Native(1),
             at: rig.clock.now() + Duration::from_millis(millis),
             dbm,
         });
@@ -323,4 +335,24 @@ fn read_only_result_remains_visible_on_return_and_is_scoped_to_one_setup() {
     rig.monitor.notice(Notice::Locked);
     assert!(rig.monitor.status().calibration.interrupted());
     assert!(!rig.monitor.status().ready);
+}
+
+#[test]
+fn unsupported_session_can_measure_and_preview_but_cannot_be_armed() {
+    for reason in [
+        Limitation::Desktop,
+        Limitation::Logind,
+        Limitation::Locker,
+        Limitation::MacSession,
+    ] {
+        let mut rig = Rig::with_limit(Some(reason));
+        rig.calibrate(-80);
+        assert_eq!(rig.monitor.status().limitation, Some(reason));
+        assert!(!rig.monitor.status().ready);
+        rig.monitor.command(Command::Arm);
+        assert_eq!(rig.monitor.status().mode, Mode::Reading);
+        rig.send(1, -90, 12);
+        assert!(rig.monitor.status().preview.is_some());
+        assert_eq!(rig.session.requests.get(), 0);
+    }
 }

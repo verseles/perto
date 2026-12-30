@@ -280,7 +280,7 @@ impl Dashboard {
 
     #[cfg(windows)]
     fn observe(&mut self) {
-        use perto::{session::Failure, windows::Worker};
+        use perto::{session::Failure, worker::Worker};
         self.stop_worker();
         let Some(handle) = self.handle.clone() else {
             return;

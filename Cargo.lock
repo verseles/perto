@@ -157,10 +157,13 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "perto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
+ "libc",
  "rune",
+ "rune-dbus",
+ "rune-notify",
  "serde",
  "serde_json",
  "tempfile",
@@ -543,6 +546,19 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=30b96828954d5882cab73bfe4aecc83af979a3a8#30b96828954d5882cab73bfe4aecc83af979a3a8"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=30b96828954d5882cab73bfe4aecc83af979a3a8#30b96828954d5882cab73bfe4aecc83af979a3a8"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]

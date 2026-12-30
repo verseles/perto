@@ -205,13 +205,13 @@ fn observation(live: &Snapshot, p: Style) -> El {
     }
     for device in &live.devices {
         let selected = live.selected.as_ref() == Some(device);
-        let name = format!("{} · {:06X}", device.name, device.address & 0xff_ffff);
+        let name = format!("{} · {:06X}", device.name, device.id & 0xff_ffff);
         list = list.child(
             control(
                 row(),
-                &format!("ble-{}", device.address),
+                &format!("ble-{}", device.id),
                 &name,
-                Intent::Live(Command::Select(device.address)),
+                Intent::Live(Command::Select(device.id)),
             )
             .role("radio")
             .checked(selected)
