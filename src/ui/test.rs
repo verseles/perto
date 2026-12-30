@@ -12,7 +12,7 @@ use perto::{
 };
 use rune::{Color, El, col, el, row};
 
-pub(super) fn view(sim: &Simulator, p: Style, armed: bool) -> El {
+pub(super) fn view(sim: &Simulator, p: Style, armed: bool, observing: bool) -> El {
     let policy = sim.policy();
     let mut pane = col().w_full().gap(17.).child(p.title(
         "Testar regras",
@@ -27,7 +27,7 @@ pub(super) fn view(sim: &Simulator, p: Style, armed: bool) -> El {
     if armed {
         pane=pane.child(p.help("Teste isolado. O monitoramento real continua ativo em segundo plano. Para pausá-lo, use Início."));
     }
-    pane = pane.child(hero(sim, p));
+    pane = pane.child(hero(sim, p, observing));
     let mut clock = row()
         .center_y()
         .gap(7.)
@@ -152,7 +152,19 @@ pub(super) fn view(sim: &Simulator, p: Style, armed: bool) -> El {
         }
         events = events.child(line);
     }
-    let mut history = col().gap(2.).child(p.heading("Histórico do teste"));
+    if matches!(policy.phase(), Phase::Locked | Phase::Returning) {
+        events = events.child(p.button(
+            "manual-password",
+            "Simular autenticação por senha",
+            Some(&icons::KEY),
+            Kind::Secondary,
+            Intent::Simulate(Action::Authenticate),
+        ));
+    }
+    let mut history = col()
+        .key("test-history")
+        .gap(2.)
+        .child(p.heading("Histórico do teste"));
     for entry in policy.history() {
         history = history.child(home::event(*entry, p));
     }
@@ -165,7 +177,7 @@ pub(super) fn view(sim: &Simulator, p: Style, armed: bool) -> El {
         .child(history)
 }
 
-fn hero(sim: &Simulator, p: Style) -> El {
+fn hero(sim: &Simulator, p: Style, observing: bool) -> El {
     let policy = sim.policy();
     let phase = policy.phase();
     let rules = policy.rules();
@@ -192,10 +204,17 @@ fn hero(sim: &Simulator, p: Style) -> El {
         )
     };
     let remaining = policy.remaining().unwrap_or_default().as_secs() as u32;
+    let uncalibrated = match (sim.level(), policy.rssi()) {
+        (Level::Desk, Some(v)) => v < rules.near_dbm,
+        (Level::Away, Some(v)) => v > rules.far_dbm,
+        _ => false,
+    };
     let description = if let Some(failure) = policy.fault() {
         failure.message().into()
     } else if policy.paused() {
         "Retome o monitoramento para simular eventos de proximidade.".into()
+    } else if uncalibrated && matches!(phase, Phase::Open | Phase::Locked) {
+        "O sinal não atinge o limite configurado. Confira a calibração.".into()
     } else {
         match phase {
             Phase::AwaitKey if rules.mode == ReturnMode::Any => {
@@ -243,6 +262,20 @@ fn hero(sim: &Simulator, p: Style) -> El {
                 Action::Authenticate,
             ),
         }
+    };
+    let (id, label, intent) = if uncalibrated
+        && matches!(phase, Phase::Open | Phase::Locked)
+        && policy.fault().is_none()
+        && !policy.paused()
+        && !observing
+    {
+        (
+            "check-limits",
+            "Revisar limites".into(),
+            Intent::Section(Section::Calibration),
+        )
+    } else {
+        (id, label, Intent::Simulate(action))
     };
     let h = 201.;
     let cx = p.width - if p.compact { 110. } else { 137. };
@@ -319,7 +352,7 @@ fn hero(sim: &Simulator, p: Style) -> El {
                         } else {
                             Kind::Primary
                         },
-                        Intent::Simulate(action),
+                        intent,
                     )
                     .mt(5.)
                     .self_start(),

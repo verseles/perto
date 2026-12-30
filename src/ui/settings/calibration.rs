@@ -74,6 +74,7 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 p.button(id, name, None, Kind::Secondary, Intent::Measure(position))
                     .label(format!("{name} · {title}"))
                     .disabled(disabled)
+                    .opacity(if disabled { 0.55 } else { 1. })
                     .w(112.),
             );
         if position == Position::Desk {
@@ -99,7 +100,13 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 p.green,
             )
         };
-        pane = pane.child(copy(message, 13., color).w_full().wrap().role("status"));
+        pane = pane.child(
+            copy(message, 13., color)
+                .key("measurement-result")
+                .w_full()
+                .wrap()
+                .role("status"),
+        );
     }
     let gauge = row()
         .gap(3.)
@@ -159,6 +166,7 @@ pub(super) fn consent(live: &Snapshot, p: Style) -> El {
                 Intent::Live(action),
             )
             .disabled(!active && !live.ready)
+            .opacity(if active || live.ready { 1. } else { 0.55 })
             .self_start(),
         )
 }

@@ -141,6 +141,12 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         .gap(12.)
         .child(p.heading("Retorno simulado"))
         .child(modes);
+    if rules.mode == ReturnMode::Specific && rules.shortcut.is_none() {
+        body = body.child(
+            p.help("Escolha uma tecla. Sem ela, o retorno exige senha.")
+                .key("no-key"),
+        );
+    }
     if rules.mode == ReturnMode::Specific {
         let mut keys = row()
             .center_y()
@@ -167,21 +173,22 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 .checked(selected),
             );
         }
-        body = body.child(keys);
+        body = body.child(keys.key("shortcut-options"));
     }
-    for (left, right) in [
-        (Field::Delay, Field::Return),
-        (Field::Absence, Field::Validity),
+    for (id, left, right) in [
+        ("delays", Field::Delay, Field::Return),
+        ("limits", Field::Absence, Field::Validity),
     ] {
         body = body.child(
             row()
+                .key(id)
                 .gap(12.)
                 .child(stepper(p, rules, left))
                 .child(stepper(p, rules, right)),
         );
     }
-    body.child(row().justify_between().center_y().child(label_text("Após a suspensão",14.,p.ink))
+    body.child(row().key("suspension").justify_between().center_y().child(label_text("Após a suspensão",14.,p.ink))
         .child(p.toggle("wake","Exigir senha",rules.password_on_wake,Intent::Rules(Rules{password_on_wake:!rules.password_on_wake,..rules}))))
-        .child(p.help("A validade conta desde a última senha simulada. A ausência conta desde a saída. O primeiro limite atingido exige senha. Bluetooth e tecla não comprovam identidade."))
-        .child(footer(p,"Concluir",Intent::Finish))
+        .child(p.help("A validade conta desde a última senha simulada. A ausência conta desde a saída. O primeiro limite atingido exige senha. Bluetooth e tecla não comprovam identidade.").key("limits-help"))
+        .child(footer(p,"Concluir",Intent::Finish).key("finish-setup"))
 }

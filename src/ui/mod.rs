@@ -4,6 +4,8 @@ mod settings;
 mod state;
 mod style;
 mod test;
+#[cfg(test)]
+mod tests;
 
 use self::{state::*, style::*};
 use perto::{monitor::Mode, preferences::Example, simulator::Action};
@@ -95,6 +97,7 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
                 s.live
                     .as_ref()
                     .is_some_and(|l| l.mode == Mode::Armed && !l.paused),
+                s.live.is_some(),
             ),
         ),
     };

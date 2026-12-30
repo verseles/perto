@@ -207,7 +207,15 @@ impl Dashboard {
                 self.go(Page::Settings);
                 self.save();
             }
-            Intent::Simulate(action) => self.sim.act(action),
+            Intent::Simulate(action) => {
+                if self.focused && self.page == Page::Test {
+                    self.sim.act(action);
+                    // A changed primary action must never inherit an old key activation.
+                    if self.sim.policy().phase() == perto::policy::Phase::AwaitKey {
+                        tx.blur();
+                    }
+                }
+            }
             Intent::Pause => {
                 let paused = !self.paused();
                 if self.live.is_some() {
@@ -320,15 +328,22 @@ fn key_id(key: &Key) -> (String, Option<Shortcut>) {
 }
 
 pub(super) fn down(s: &mut Dashboard, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.page != Page::Test || !s.focused {
+    if s.page != Page::Test {
         return false;
     }
+    // Consume these before Rune can turn Space/Enter into a button activation.
+    if !s.focused || tx.key_repeat() {
+        return true;
+    }
     let (id, key) = key_id(&event.key);
-    s.sim.key_down(&id, key, tx.key_repeat())
+    s.sim.key_down(&id, key, false)
 }
 
 pub(super) fn up(s: &mut Dashboard, event: &KeyEvent, _: &mut Tx) -> bool {
-    if s.page == Page::Test && s.focused {
+    if s.page == Page::Test {
+        if !s.focused {
+            return true;
+        }
         s.sim.key_up(&key_id(&event.key).0);
     }
     false

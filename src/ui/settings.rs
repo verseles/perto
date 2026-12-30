@@ -56,9 +56,9 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         None => Tone::Accent,
     };
     let body = match s.section {
-        Section::Device => device(s, p),
-        Section::Calibration => calibration::view(s, p),
-        Section::Rules => rules::view(s, p),
+        Section::Device => device(s, p).key("devices-pane"),
+        Section::Calibration => calibration::view(s, p).key("calibration-pane"),
+        Section::Rules => rules::view(s, p).key("rules-pane"),
     };
     let mut page = col()
         .w_full()

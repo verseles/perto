@@ -1,0 +1,170 @@
+//! Exercise the real Rune tree and its callbacks, with no personal settings or Windows handle.
+use super::*;
+use perto::{
+    policy::Phase,
+    rules::{ReturnMode, Shortcut},
+};
+use rune::{Key, KeyEvent, Mods, Runtime};
+
+type Ui = Runtime<Dashboard>;
+
+fn runtime(size: (f32, f32), dark: bool) -> Ui {
+    let mut rt = app().headless_runtime(size, Env::new(dark, 1.));
+    rt.window_focus(true);
+    rt.frame(0.);
+    rt
+}
+
+fn click(rt: &mut Ui, id: &str) {
+    let (x, y) = rt.find(id).unwrap_or_else(|| panic!("missing {id}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1. / 60.);
+}
+
+fn event(key: Key) -> KeyEvent {
+    KeyEvent {
+        key,
+        mods: Mods::default(),
+    }
+}
+
+fn press(rt: &mut Ui, key: Key) {
+    let key = event(key);
+    rt.key(key.clone());
+    rt.frame(1. / 60.);
+    rt.key_up(key);
+    rt.frame(1. / 60.);
+}
+
+#[test]
+fn setup_and_recalibration_change_the_selected_example_and_rules() {
+    let mut rt = runtime(SIZE, false);
+    assert_eq!(rt.state.page, Page::Settings);
+    assert!(!rt.state.prefs.configured);
+    click(&mut rt, "device-phone");
+    assert_eq!(rt.state.prefs.example, Example::Phone);
+    click(&mut rt, "next");
+    assert_eq!(rt.state.section, Section::Calibration);
+    click(&mut rt, "measure-away");
+    assert_eq!(rt.state.calibration.progress(), (0, 0));
+    click(&mut rt, "measure-desk");
+    click(&mut rt, "measure-away");
+    assert!(rt.state.calibration.accepts(rt.state.rules()));
+    assert_ne!(rt.state.rules().far_dbm, -72);
+    click(&mut rt, "measure-desk");
+    assert_eq!(rt.state.calibration.progress(), (7, 0));
+    click(&mut rt, "section-rules");
+    assert_eq!(rt.state.rules().mode, ReturnMode::Specific);
+    for index in [1, 2, 3, 0] {
+        click(&mut rt, &format!("mode-{index}"));
+        assert_eq!(rt.state.rules().mode, ReturnMode::ALL[index]);
+        assert_eq!(rt.find("key-0").is_some(), index == 0);
+    }
+    click(&mut rt, "key-3");
+    assert_eq!(rt.state.rules().shortcut, Some(Shortcut::F8));
+    click(&mut rt, "exit-plus");
+    assert_eq!(rt.state.rules().exit_seconds, 11);
+    click(&mut rt, "try-settings");
+    assert_eq!(rt.state.page, Page::Test);
+    assert_eq!(rt.state.sim.policy().rules(), rt.state.rules());
+    assert!(rt.state.live.is_none());
+}
+
+#[test]
+fn a_held_or_repeated_key_cannot_open_the_simulated_session() {
+    let mut rt = runtime(SIZE, true);
+    click(&mut rt, "nav-test");
+    click(&mut rt, "password");
+    let space = event(Key::Text(" ".into()));
+    rt.key(space.clone());
+    rt.frame(1. / 60.);
+    for (button, phase) in [
+        ("away", Phase::Leaving),
+        ("advance-10", Phase::Locked),
+        ("desk", Phase::Returning),
+        ("wait", Phase::AwaitKey),
+    ] {
+        click(&mut rt, button);
+        assert_eq!(rt.state.sim.policy().phase(), phase, "after {button}");
+    }
+    rt.repeat_key(space.clone());
+    rt.frame(1. / 60.);
+    rt.key_up(space);
+    rt.frame(1. / 60.);
+    assert_eq!(rt.state.sim.policy().phase(), Phase::AwaitKey);
+    press(&mut rt, Key::Text("x".into()));
+    assert_eq!(rt.state.sim.policy().phase(), Phase::AwaitKey);
+    rt.window_focus(false);
+    rt.frame(1. / 60.);
+    press(&mut rt, Key::Text(" ".into()));
+    assert_eq!(
+        rt.state.sim.policy().phase(),
+        Phase::AwaitKey,
+        "{:?}",
+        rt.state.sim.policy().history()[0]
+    );
+    rt.window_focus(true);
+    rt.frame(1. / 60.);
+    press(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.sim.policy().phase(), Phase::Open);
+    assert!(
+        rt.state.sim.policy().history()[0]
+            .reason
+            .contains("tecla escolhida")
+    );
+    assert!(rt.state.live.is_none());
+}
+
+#[test]
+fn keyboard_navigation_scrolls_to_controls_at_minimum_size() {
+    for dark in [false, true] {
+        let mut rt = runtime(MIN, dark);
+        for _ in 0..3 {
+            press(&mut rt, Key::Tab);
+        }
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.page, Page::Test);
+        click(&mut rt, "edit-test");
+        assert_eq!(rt.state.section, Section::Rules);
+        rt.update(|_, tx| tx.focus_and_reveal("key-2", true));
+        for _ in 0..30 {
+            rt.frame(1. / 60.);
+        }
+        let (_, y) = rt.find("key-2").expect("shortcut");
+        assert!((68.0..MIN.1).contains(&y), "hidden key at {y}");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.rules().shortcut, Some(Shortcut::P));
+        // Tab through F8, the four pairs of steppers and the wake switch.
+        for _ in 0..11 {
+            press(&mut rt, Key::Tab);
+        }
+        for _ in 0..30 {
+            rt.frame(1. / 60.);
+        }
+        let (_, y) = rt.find("next").expect("finish");
+        assert!((68.0..MIN.1).contains(&y), "hidden finish button at {y}");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.prefs.configured);
+        assert_eq!(rt.state.page, Page::Home);
+        click(&mut rt, "pause");
+        assert!(rt.state.paused());
+    }
+}
+
+#[test]
+fn wrong_shortcuts_do_not_activate_the_replacement_password_button() {
+    let mut rt = runtime(SIZE, false);
+    click(&mut rt, "section-rules");
+    click(&mut rt, "key-2");
+    for id in ["try-settings", "password", "move", "wait", "bring", "wait"] {
+        click(&mut rt, id);
+    }
+    assert_eq!(rt.state.sim.policy().phase(), Phase::AwaitKey);
+    for wrong in [Key::Text(" ".into()), Key::Enter, Key::Function(8)] {
+        press(&mut rt, wrong);
+        assert_eq!(rt.state.sim.policy().phase(), Phase::AwaitKey);
+    }
+    press(&mut rt, Key::Text("p".into()));
+    assert_eq!(rt.state.sim.policy().phase(), Phase::Open);
+}
