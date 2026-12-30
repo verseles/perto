@@ -1,0 +1,246 @@
+//! Measurements from one reference. RSSI is not a distance or an identity proof.
+use crate::{preferences::Example, rules::Rules};
+use std::{collections::VecDeque, time::Duration};
+
+pub const FRESH: Duration = Duration::from_secs(3);
+const WINDOW: usize = 5;
+pub const SAMPLES: usize = 7;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reference {
+    Example(Example),
+    PublicAddress(u64),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Reading {
+    pub device: Reference,
+    pub at: Duration,
+    pub dbm: i16,
+}
+
+impl Reading {
+    pub fn valid(self, device: Reference, now: Duration) -> bool {
+        self.device == device
+            && (-127..=20).contains(&self.dbm)
+            && self.at <= now
+            && now - self.at < FRESH
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Filter {
+    readings: VecDeque<Reading>,
+    latest: Option<Duration>,
+}
+
+impl Filter {
+    pub fn push(&mut self, reading: Reading, device: Reference, now: Duration) -> bool {
+        if !reading.valid(device, now) || self.latest.is_some_and(|last| reading.at <= last) {
+            return false;
+        }
+        if self.readings.len() == WINDOW {
+            self.readings.pop_front();
+        }
+        self.latest = Some(reading.at);
+        self.readings.push_back(reading);
+        true
+    }
+
+    pub fn last(&self) -> Option<Reading> {
+        self.readings.back().copied()
+    }
+
+    pub fn reset(&mut self, now: Duration) {
+        self.readings.clear();
+        // Reject queued samples from before this boundary, even when still fresh.
+        self.latest = self.latest.max(now.checked_sub(Duration::from_nanos(1)));
+    }
+
+    /// Return the timestamp of the last observation if the whole window went stale.
+    pub fn expire(&mut self, now: Duration) -> Option<Duration> {
+        let last = self.last()?;
+        self.readings
+            .retain(|entry| now.saturating_sub(entry.at) < FRESH);
+        self.readings.is_empty().then_some(last.at)
+    }
+
+    pub fn median(&self) -> Option<i16> {
+        let n = self.readings.len();
+        if n == 0 {
+            return None;
+        }
+        let mut values = [0; WINDOW];
+        for (dest, sample) in values.iter_mut().zip(&self.readings) {
+            *dest = sample.dbm;
+        }
+        values[..n].sort_unstable();
+        Some((values[(n - 1) / 2] + values[n / 2]) / 2)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Position {
+    Desk,
+    Away,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Thresholds {
+    pub near: i16,
+    pub far: i16,
+}
+
+/// Calibration is deliberately ephemeral. A change of device creates a new measurement.
+#[derive(Debug, Clone, Default)]
+pub struct Calibration {
+    desk: Vec<i16>,
+    away: Vec<i16>,
+    capture: Option<Position>,
+    last: Option<Duration>,
+}
+
+impl Calibration {
+    pub fn start(&mut self, position: Position, now: Duration) {
+        if position == Position::Desk {
+            self.desk.clear();
+        } else if self.desk.len() != SAMPLES {
+            return;
+        }
+        self.away.clear();
+        self.capture = Some(position);
+        self.last = now.checked_sub(Duration::from_nanos(1));
+    }
+
+    pub fn progress(&self) -> (usize, usize) {
+        (self.desk.len(), self.away.len())
+    }
+
+    pub fn capturing(&self) -> Option<Position> {
+        self.capture
+    }
+
+    /// One sample per 300 ms at most. Seven packets in a burst are not a measurement.
+    pub fn record(&mut self, sample: Reading, device: Reference, now: Duration) {
+        let values = match self.capture {
+            Some(Position::Desk) => &mut self.desk,
+            Some(Position::Away) => &mut self.away,
+            None => return,
+        };
+        if !sample.valid(device, now)
+            || self.last.is_some_and(|last| {
+                sample.at <= last
+                    || (!values.is_empty() && sample.at - last < Duration::from_millis(300))
+            })
+        {
+            return;
+        }
+        self.last = Some(sample.at);
+        values.push(sample.dbm);
+        if values.len() == SAMPLES {
+            values.sort_unstable();
+            self.capture = None;
+        }
+    }
+
+    pub fn complete(&self) -> bool {
+        self.desk.len() == SAMPLES && self.away.len() == SAMPLES
+    }
+
+    pub fn thresholds(&self) -> Option<Thresholds> {
+        if !self.complete() {
+            return None;
+        }
+        // Require a gap even after accounting for the central five readings at each site.
+        let high = self.desk[1].min(Rules::MAX_DBM);
+        let low = self.away[SAMPLES - 2].max(Rules::MIN_DBM);
+        if high - low < Rules::GAP {
+            return None;
+        }
+        let margin = ((high - low) / 4).min((high - low - Rules::GAP) / 2);
+        Some(Thresholds {
+            near: high - margin,
+            far: low + margin,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ID: Reference = Reference::PublicAddress(7);
+    fn reading(ms: u64, dbm: i16) -> Reading {
+        Reading {
+            device: ID,
+            at: Duration::from_millis(ms),
+            dbm,
+        }
+    }
+
+    #[test]
+    fn median_rejects_stale_duplicate_wrong_future_and_outlier_samples() {
+        let mut f = Filter::default();
+        let now = Duration::from_secs(5);
+        for (at, dbm) in [
+            (2100, -52),
+            (2500, -48),
+            (3000, -101),
+            (3500, -50),
+            (4000, -49),
+        ] {
+            assert!(f.push(reading(at, dbm), ID, now));
+        }
+        assert_eq!(f.median(), Some(-50));
+        for r in [
+            reading(3900, -10),
+            reading(4000, -10),
+            reading(5001, -10),
+            reading(4500, 127),
+        ] {
+            assert!(!f.push(r, ID, now));
+        }
+        assert!(!f.push(reading(4500, -42), Reference::PublicAddress(8), now));
+        f.expire(Duration::from_millis(6000));
+        assert_eq!(f.median(), Some(-49));
+        assert_eq!(
+            f.expire(Duration::from_millis(7000)),
+            Some(Duration::from_secs(4))
+        );
+        assert_eq!(f.median(), None);
+        assert!(!f.push(reading(4000, -45), ID, Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn calibration_uses_two_series_and_rejects_overlap_or_bursts() {
+        let mut c = Calibration::default();
+        c.start(Position::Away, Duration::ZERO);
+        assert_eq!(c.capturing(), None);
+        c.start(Position::Desk, Duration::ZERO);
+        for i in 0..7 {
+            c.record(reading(i, -50), ID, Duration::from_secs(1));
+        }
+        assert_eq!(c.progress(), (1, 0));
+        for i in 1..7 {
+            let sample = reading(i * 500, -50);
+            c.record(sample, ID, sample.at);
+        }
+        for (offset, level, valid) in [(4, -55, false), (10, -80, true)] {
+            c.start(Position::Away, Duration::from_secs(offset));
+            for i in 0..7 {
+                let sample = reading(offset * 1000 + i * 500, level);
+                c.record(sample, ID, sample.at);
+            }
+            assert!(c.complete());
+            assert_eq!(c.thresholds().is_some(), valid);
+        }
+        assert_eq!(
+            c.thresholds(),
+            Some(Thresholds {
+                near: -57,
+                far: -73
+            })
+        );
+        c.start(Position::Desk, Duration::from_secs(15));
+        assert_eq!(c.thresholds(), None);
+    }
+}
