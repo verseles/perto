@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pt-watch pt-phone" viewBox="-110 -116 220 232" aria-hidden="true">
+      <defs>
+        <linearGradient id="pr-edge" x2=".88" y2="1">
+          <stop stop-color="#363d53"/><stop offset=".22" stop-color="#c9d0eb"/><stop offset=".35" stop-color="#686c83"/><stop offset=".66" stop-color="#201f38"/><stop offset="1" stop-color="#808aa4"/>
+        </linearGradient>
+        <linearGradient id="pr-sky" x1="0" x2=".73" y2="1">
+          <stop stop-color="#171e44"/><stop offset=".52" stop-color="#303db0"/><stop offset="1" stop-color="#0e162f"/>
+        </linearGradient>
+        <linearGradient id="pr-glint" x2=".4" y2="1">
+          <stop stop-color="#d2f7ff"/><stop offset=".4" stop-color="#8493ff"/><stop offset=".58" stop-color="#5358d1"/><stop offset="1" stop-color="#10183e"/>
+        </linearGradient>
+        <clipPath id="pr-screen"><rect x="-48" y="-101" width="96" height="202" rx="13"/></clipPath>
+      </defs>
+      <g transform="rotate(12)">
+        <rect x="-52" y="-104" width="109" height="214" rx="18" fill="url(#pr-edge)"/>
+        <rect x="-55" y="-108" width="110" height="216" rx="19" fill="url(#pr-edge)"/>
+        <path d="M56 -46v28M56 -6v20" stroke="#414866" stroke-width="2" stroke-linecap="round"/>
+        <rect x="-53" y="-106" width="106" height="212" rx="17" fill="#050813"/>
+        <g clip-path="url(#pr-screen)">
+          <rect x="-48" y="-101" width="96" height="202" fill="url(#pr-sky)"/>
+          <ellipse rx="63" ry="122" transform="translate(39 26) rotate(33)" fill="url(#pr-glint)"/>
+          <ellipse rx="65" ry="107" transform="translate(63 30) rotate(33)" fill="url(#pr-sky)"/>
+          <ellipse rx="57" ry="93" transform="translate(-6 98) rotate(34)" fill="url(#pr-glint)"/>
+          <ellipse rx="58" ry="107" transform="translate(12 120) rotate(38)" fill="url(#pr-sky)"/>
+          <path d="M-13 95h26" stroke="#fafbff" stroke-width="2.4" stroke-linecap="round"/>
+        </g>
+        <rect x="-13" y="-97" width="26" height="8" rx="4" fill="#050813"/>
+        <circle cx="8" cy="-93" r="1.8" fill="#293454"/>
+      </g>
+    </svg>
