@@ -94,9 +94,14 @@ fn device(s: &Dashboard, p: Style) -> El {
     if let Some(live) = &s.live {
         return pane.child(observation(live, p));
     }
-    pane=pane.child(col().gap(5.)
-        .child(p.heading("O que você leva ao sair da mesa?"))
-        .child(copy("Escolha um exemplo para calibrar o sinal e testar as regras sem acessar o Bluetooth.",13.5,p.soft).w_full().wrap()));
+    let intro =
+        "Escolha um exemplo para calibrar o sinal e testar as regras sem acessar o Bluetooth.";
+    pane = pane.child(
+        col()
+            .gap(5.)
+            .child(p.heading("O que você leva ao sair da mesa?"))
+            .child(copy(intro, 13.5, p.soft).w_full().wrap()),
+    );
     for (example, id, shape, detail) in [
         (
             Example::Watch,
@@ -134,7 +139,9 @@ fn device(s: &Dashboard, p: Style) -> El {
             .child(radio(p, selected));
         pane = pane.child(button);
     }
-    pane=pane.child(p.help("No teste, simule a autenticação por senha e depois afaste o aparelho. A tela real permanece como está."));
+    let tip = "No teste, simule a autenticação por senha e depois afaste o aparelho. \
+               A tela real permanece como está.";
+    pane = pane.child(p.help(tip));
     #[cfg(windows)]
     let platform = row()
         .center_y()
@@ -159,10 +166,17 @@ fn device(s: &Dashboard, p: Style) -> El {
             .disabled(s.handle.is_none() || s.storage != Storage::Ready),
         );
     #[cfg(not(windows))]
-    let platform=row().gap(10.).center_y()
-        .child(p.badge("Indisponível",Tone::Amber))
-        .child(copy("Bluetooth e bloqueio real só no Windows x64. macOS e Linux oferecem a simulação completa.",13.,p.soft).grow(1.).wrap());
+    let platform = {
+        let support = "Bluetooth e bloqueio real só no Windows x64. \
+                       macOS e Linux oferecem a simulação completa.";
+        row()
+            .gap(10.)
+            .center_y()
+            .child(p.badge("Indisponível", Tone::Amber))
+            .child(copy(support, 13., p.soft).grow(1.).wrap())
+    };
     pane.child(platform).child(footer(
+        s,
         p,
         "Calibrar sinal",
         Intent::Section(Section::Calibration),
@@ -170,12 +184,15 @@ fn device(s: &Dashboard, p: Style) -> El {
 }
 
 fn observation(live: &Snapshot, p: Style) -> El {
-    let mut box_=col().gap(13.)
+    let discovery = "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. \
+                     Endereços privados rotativos não são aceitos. O nome não comprova identidade.";
+    let mut list = col()
+        .gap(13.)
         .child(p.heading("Aparelhos pareados no Windows"))
-        .child(copy("Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. Endereços privados rotativos não são aceitos. O nome não comprova identidade.",13.,p.soft).w_full().wrap())
+        .child(copy(discovery, 13., p.soft).w_full().wrap())
         .child(p.help(live.message));
     if live.devices.is_empty() && live.selected.is_none() && live.mode == Mode::Reading {
-        box_ = box_.child(
+        list = list.child(
             copy(
                 "Sem aparelho compatível por enquanto. Continue na simulação se nenhum aparecer.",
                 13.,
@@ -188,7 +205,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
     for device in &live.devices {
         let selected = live.selected.as_ref() == Some(device);
         let name = format!("{} · {:06X}", device.name, device.address & 0xff_ffff);
-        box_ = box_.child(
+        list = list.child(
             control(
                 row(),
                 &format!("ble-{}", device.address),
@@ -211,11 +228,11 @@ fn observation(live: &Snapshot, p: Style) -> El {
         );
     }
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
-        box_ = box_.child(calibration::consent(live, p));
+        list = list.child(calibration::consent(live, p));
     }
     #[cfg(windows)]
     if matches!(live.mode, Mode::Unavailable(_)) {
-        box_ = box_.child(p.button(
+        list = list.child(p.button(
             "retry",
             "Nova observação",
             Some(&icons::RESTART),
@@ -223,7 +240,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
             Intent::Observe,
         ));
     }
-    box_.child(
+    list.child(
         row()
             .justify_between()
             .center_y()
@@ -260,15 +277,16 @@ fn radio(p: Style, selected: bool) -> El {
     }
 }
 
-fn footer(p: Style, label: &str, action: Intent) -> El {
+fn footer(s: &Dashboard, p: Style, label: &str, action: Intent) -> El {
+    let storage = if s.storage == Storage::Ready {
+        "As preferências são salvas neste computador."
+    } else {
+        "Alterações temporárias nesta sessão."
+    };
     row()
         .center_y()
         .justify_between()
         .pt(6.)
-        .child(copy(
-            "As preferências são salvas neste computador.",
-            12.,
-            p.soft,
-        ))
+        .child(copy(storage, 12., p.soft))
         .child(p.button("next", label, Some(&icons::NEXT), Kind::Primary, action))
 }

@@ -136,6 +136,7 @@ impl Dashboard {
         match self.live.as_ref().map(|s| s.mode) {
             None => "Simulação",
             Some(Mode::Reading) => "Somente leitura",
+            Some(Mode::Armed) if self.paused() => "Bloqueio pausado",
             Some(Mode::Armed) => "Bloqueio ativo",
             Some(Mode::Unavailable(_)) => "Indisponível",
         }

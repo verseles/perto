@@ -187,8 +187,25 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 .child(stepper(p, rules, right)),
         );
     }
-    body.child(row().key("suspension").justify_between().center_y().child(label_text("Após a suspensão",14.,p.ink))
-        .child(p.toggle("wake","Exigir senha",rules.password_on_wake,Intent::Rules(Rules{password_on_wake:!rules.password_on_wake,..rules}))))
-        .child(p.help("A validade conta desde a última senha simulada. A ausência conta desde a saída. O primeiro limite atingido exige senha. Bluetooth e tecla não comprovam identidade.").key("limits-help"))
-        .child(footer(p,"Concluir",Intent::Finish).key("finish-setup"))
+    let wake = p.toggle(
+        "wake",
+        "Exigir senha",
+        rules.password_on_wake,
+        Intent::Rules(Rules {
+            password_on_wake: !rules.password_on_wake,
+            ..rules
+        }),
+    );
+    let tip = "A validade conta desde a última senha simulada. A ausência conta desde a saída. \
+               O primeiro limite atingido exige senha. Bluetooth e tecla não comprovam identidade.";
+    body.child(
+        row()
+            .key("suspension")
+            .justify_between()
+            .center_y()
+            .child(label_text("Após a suspensão", 14., p.ink))
+            .child(wake),
+    )
+    .child(p.help(tip).key("limits-help"))
+    .child(footer(s, p, "Concluir", Intent::Finish).key("finish-setup"))
 }

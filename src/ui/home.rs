@@ -8,7 +8,15 @@ use perto::{
 use rune::{El, col, row};
 
 pub(super) fn view(s: &Dashboard, p: Style) -> El {
-    let action = if s
+    let action = if s.live.is_none() && s.sim.policy().fault().is_some() {
+        p.button(
+            "home-test",
+            "Ver falha no teste",
+            Some(&icons::OFF),
+            Kind::Secondary,
+            Intent::Page(Page::Test),
+        )
+    } else if s
         .live
         .as_ref()
         .is_some_and(|l| l.selected.is_none() || matches!(l.mode, Mode::Unavailable(_)))
@@ -130,7 +138,9 @@ fn summary(s: &Dashboard, p: Style) -> El {
                 .child(label_text(value, 14., p.ink).w_full().wrap()),
         )
     };
-    let exit = if s.paused() {
+    let exit = if s.live.is_none() && s.sim.policy().fault().is_some() {
+        "Indisponível".into()
+    } else if s.paused() {
         "Bloqueio pausado".into()
     } else if matches!(s.live.as_ref().map(|l| l.mode), Some(Mode::Reading)) {
         format!("Prever saída em {} s", rules.exit_seconds)
@@ -180,7 +190,7 @@ fn hero(s: &Dashboard, p: Style) -> El {
     } else {
         (
             s.prefs.example.name(),
-            s.sim.policy().rssi(),
+            s.sim.displayed_rssi(),
             match s.prefs.example {
                 Example::Watch => &icons::WATCH,
                 Example::Phone => &icons::PHONE,
@@ -188,6 +198,7 @@ fn hero(s: &Dashboard, p: Style) -> El {
         )
     };
     let (label, tone) = match level {
+        _ if s.live.is_none() && s.sim.policy().fault().is_some() => ("Indisponível", Tone::Amber),
         _ if s.paused() => ("Pausado", Tone::Amber),
         Some(v) if v >= s.rules().near_dbm => ("Por perto", Tone::Green),
         Some(v) if v <= s.rules().far_dbm => ("Afastado", Tone::Amber),

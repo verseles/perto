@@ -25,7 +25,9 @@ pub(super) fn view(sim: &Simulator, p: Style, armed: bool, observing: bool) -> E
         ),
     ));
     if armed {
-        pane=pane.child(p.help("Teste isolado. O monitoramento real continua ativo em segundo plano. Para pausá-lo, use Início."));
+        let warning = "Teste isolado. O monitoramento real continua ativo em segundo plano. \
+                       Para pausá-lo, use Início.";
+        pane = pane.child(p.help(warning).key("live-warning"));
     }
     pane = pane.child(hero(sim, p, observing));
     let mut clock = row()
@@ -168,12 +170,22 @@ pub(super) fn view(sim: &Simulator, p: Style, armed: bool, observing: bool) -> E
     for entry in policy.history() {
         history = history.child(home::event(*entry, p));
     }
+    let pause = p.toggle(
+        "sim-pause",
+        "Monitorar no teste",
+        !policy.paused(),
+        Intent::Simulate(Action::Pause(!policy.paused())),
+    );
+    let heading = row()
+        .justify_between()
+        .center_y()
+        .child(p.heading("Simular um evento"))
+        .child(pause);
+    let tip = "A simulação usa um relógio virtual e não acessa o Bluetooth nem bloqueia o computador. \
+               O histórico fica apenas na memória.";
     pane.child(clock)
-        .child(col().gap(6.).child(row().justify_between().center_y()
-            .child(p.heading("Simular um evento"))
-            .child(p.toggle("sim-pause","Monitorar no teste",!policy.paused(),Intent::Simulate(Action::Pause(!policy.paused())))))
-            .child(events))
-        .child(p.help("A simulação usa um relógio virtual e não acessa o Bluetooth nem bloqueia o computador. O histórico fica apenas na memória."))
+        .child(col().gap(6.).child(heading).child(events))
+        .child(p.help(tip))
         .child(history)
 }
 
@@ -193,8 +205,7 @@ fn hero(sim: &Simulator, p: Style, observing: bool) -> El {
         ("Pausado".into(), Tone::Amber)
     } else {
         (
-            policy
-                .rssi()
+            sim.displayed_rssi()
                 .map_or(level.into(), |v| format!("{level} · {}", dbm(v))),
             if sim.level() == Level::Desk {
                 Tone::Green
@@ -204,7 +215,7 @@ fn hero(sim: &Simulator, p: Style, observing: bool) -> El {
         )
     };
     let remaining = policy.remaining().unwrap_or_default().as_secs() as u32;
-    let uncalibrated = match (sim.level(), policy.rssi()) {
+    let uncalibrated = match (sim.level(), sim.displayed_rssi()) {
         (Level::Desk, Some(v)) => v < rules.near_dbm,
         (Level::Away, Some(v)) => v > rules.far_dbm,
         _ => false,

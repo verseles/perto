@@ -24,17 +24,31 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         (
             s.prefs.example.name(),
             &s.calibration,
-            s.sim.policy().rssi(),
+            s.sim.displayed_rssi(),
         )
     };
     let (near, far) = calibration.progress();
-    pane=pane.child(row().center_y().gap(10.)
-        .child(p.tile(&icons::SIGNAL,Tone::Accent,36.))
-        .child(label_text(name,16.,p.ink).grow(1.).truncate())
-        .child(label_text(&level.map_or("Sem leitura".into(),dbm),14.,p.accent)))
-        .child(copy(if s.live.is_some(){
-            "Meça na mesa. Depois, inicie a segunda coleta com o aparelho no limite da área de trabalho. Volte à mesa para confirmar a presença."
-        } else {"Simule uma medição em cada posição ou ajuste os limites abaixo. Quanto mais perto de zero, mais forte o sinal."},13.,p.soft).w_full().wrap());
+    let guidance = if s.live.is_some() {
+        "Meça na mesa. Depois, inicie a segunda coleta com o aparelho no limite da área de \
+         trabalho. Volte à mesa para confirmar a presença."
+    } else {
+        "Simule uma medição em cada posição ou ajuste os limites abaixo. \
+         Quanto mais perto de zero, mais forte o sinal."
+    };
+    pane = pane
+        .child(
+            row()
+                .center_y()
+                .gap(10.)
+                .child(p.tile(&icons::SIGNAL, Tone::Accent, 36.))
+                .child(label_text(name, 16., p.ink).grow(1.).truncate())
+                .child(label_text(
+                    &level.map_or("Sem leitura".into(), dbm),
+                    14.,
+                    p.accent,
+                )),
+        )
+        .child(copy(guidance, 13., p.soft).w_full().wrap());
     let mut samples = p.card().px(16.);
     for (id, position, title, progress) in [
         ("measure-desk", Position::Desk, "Na mesa", near),
@@ -127,16 +141,30 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 .grow((Rules::MAX_DBM - rules.near_dbm + 1) as f32)
                 .fill(p.green),
         );
-    pane=pane.child(col().gap(9.).child(p.heading("Limites de proximidade"))
-        .child(gauge)
-        .child(row().gap(12.)
-            .child(rules::stepper(p,rules,rules::Field::Far))
-            .child(rules::stepper(p,rules,rules::Field::Near))))
-        .child(p.help("Mantenha ao menos 6 dB entre os limites. Na faixa intermediária, a contagem para. Paredes e interferências mudam o sinal."));
+    let tip = "Mantenha ao menos 6 dB entre os limites. Na faixa intermediária, a contagem para. \
+               Paredes e interferências mudam o sinal.";
+    let limits = row()
+        .gap(12.)
+        .child(rules::stepper(p, rules, rules::Field::Far))
+        .child(rules::stepper(p, rules, rules::Field::Near));
+    pane = pane
+        .child(
+            col()
+                .gap(9.)
+                .child(p.heading("Limites de proximidade"))
+                .child(gauge)
+                .child(limits),
+        )
+        .child(p.help(tip));
     if let Some(live) = &s.live {
         pane = pane.child(consent(live, p));
     }
-    pane.child(footer(p, "Ajustar regras", Intent::Section(Section::Rules)))
+    pane.child(footer(
+        s,
+        p,
+        "Ajustar regras",
+        Intent::Section(Section::Rules),
+    ))
 }
 
 pub(super) fn consent(live: &Snapshot, p: Style) -> El {

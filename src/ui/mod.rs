@@ -103,10 +103,15 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
     };
     let mut content = col().w_full().max_w(910.).gap(14.);
     if s.storage != Storage::Ready {
-        let warning = if s.storage == Storage::Invalid {
-            "Preferências inválidas. Restaure os padrões para permitir o bloqueio real."
-        } else {
-            "Não foi possível salvar. O bloqueio real está desativado."
+        let warning = match (s.storage, cfg!(windows)) {
+            (Storage::Invalid, true) => {
+                "Preferências inválidas. Restaure os padrões para permitir o bloqueio real."
+            }
+            (Storage::Invalid, false) => {
+                "Preferências inválidas. Restaure os padrões para voltar a salvar."
+            }
+            (_, true) => "Não foi possível salvar. O bloqueio real está desativado.",
+            (_, false) => "Não foi possível salvar. Verifique a pasta de preferências.",
         };
         content = content.child(
             row()

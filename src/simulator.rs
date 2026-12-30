@@ -101,6 +101,18 @@ impl Simulator {
         self.level
     }
 
+    /// The virtual transmitter has a known level even immediately after a rule
+    /// edit clears the median. Displaying it must not feed the policy evidence
+    /// or advance the clock. Real devices never use this path.
+    pub fn displayed_rssi(&self) -> Option<i16> {
+        if self.policy.paused() || self.policy.fault().is_some() {
+            return None;
+        }
+        self.policy
+            .rssi()
+            .or_else(|| self.level.dbm(self.example, self.policy.rules()))
+    }
+
     fn send(&mut self, event: Event) {
         let now = self.now();
         if self.policy.apply(now, event) == Effect::RequestLock {
