@@ -56,6 +56,7 @@ pub struct Snapshot {
     pub countdown: Option<u64>,
     /// Retain the latest predicted action through the return to the desk.
     pub preview: Option<&'static str>,
+    pub predictions: u64,
     pub paused: bool,
     pub ready: bool,
     pub calibration: Calibration,
@@ -74,6 +75,7 @@ impl Snapshot {
             message: "Procurando sinais Bluetooth estáveis…",
             countdown: None,
             preview: None,
+            predictions: 0,
             paused: false,
             ready: false,
             calibration: Calibration::default(),
@@ -180,6 +182,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 }
                 Mode::Reading => {
                     policy.preview();
+                    self.status.predictions = self.status.predictions.saturating_add(1);
                     self.status.preview = Some(policy.history()[0].reason);
                 }
                 Mode::Unavailable(_) => return,

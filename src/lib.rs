@@ -1,3 +1,4 @@
+pub mod activity;
 #[cfg(all(test, not(target_os = "macos")))]
 #[path = "macos/catalog.rs"]
 mod apple_catalog;

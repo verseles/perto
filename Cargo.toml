@@ -9,6 +9,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dirs = "6"
 rune = { git = "https://github.com/anomalyco/rune", rev = "30b96828954d5882cab73bfe4aecc83af979a3a8", default-features = false, features = [
     "accessibility", "cpu-boot", "dbus", "desktop-shell", "devtools", "dx12-backend", "embedded-sans",
