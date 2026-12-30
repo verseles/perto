@@ -135,6 +135,19 @@ impl Policy {
     pub fn rssi(&self) -> Option<i16> {
         self.filter.median()
     }
+
+    /// Arming needs a current uninterrupted run of near samples. The hysteresis
+    /// latch alone can still be true while the latest readings are in the gap.
+    pub(crate) fn stable_near(&self) -> bool {
+        self.present
+            && self
+                .near_since
+                .zip(self.filter.last())
+                .is_some_and(|(start, last)| {
+                    last.at.saturating_sub(start) >= self.rules.return_delay()
+                        && self.rssi().is_some_and(|v| v >= self.rules.near_dbm)
+                })
+    }
     pub fn history(&self) -> &VecDeque<Record> {
         &self.history
     }
@@ -295,11 +308,22 @@ impl Policy {
 
     /// Apply one event. `now` is the receipt time, distinct from a sample's measurement time.
     pub fn apply(&mut self, now: Duration, event: Event) -> Effect {
+        self.consume(now, event);
+        self.request_if_due()
+    }
+
+    /// Defer a live decision until the entire poll has been processed. A more
+    /// recent observation in that very batch may interrupt the departure.
+    pub(crate) fn collect(&mut self, now: Duration, sample: Reading) {
+        self.consume(now, Event::Sample(sample));
+    }
+
+    fn consume(&mut self, now: Duration, event: Event) {
         if now < self.now {
             self.now = now;
             self.filter = Filter::default();
             self.reset(Phase::Password, Boundary::Unknown.reason());
-            return Effect::None;
+            return;
         }
         self.now = now;
         // Check the *previous* limits before applying settings or processing key presses.
@@ -361,6 +385,5 @@ impl Policy {
             }
             Event::Sample(_) | Event::Tick => {}
         }
-        self.request_if_due()
     }
 }

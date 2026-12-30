@@ -142,6 +142,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.mode = Mode::Unavailable(failure);
         self.status.message = failure.message();
         self.status.ready = false;
+        self.status.phase = Phase::Password;
         self.status.rssi = None;
         self.status.devices.clear();
         self.status.calibration = Calibration::default();
@@ -176,9 +177,8 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.rules = policy.rules();
         self.status.ready = !policy.paused()
             && policy.phase() == Phase::Open
-            && policy.present()
-            && self.status.calibration.accepts(policy.rules())
-            && policy.rssi().is_some_and(|v| v >= policy.rules().near_dbm);
+            && policy.stable_near()
+            && self.status.calibration.accepts(policy.rules());
     }
 
     pub fn command(&mut self, command: Command) {
@@ -284,16 +284,20 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                     .calibration
                     .record(reading, Reference::PublicAddress(address), now);
                 if let Some(thresholds) = self.status.calibration.thresholds() {
-                    self.command(Command::Configure(Rules {
-                        near_dbm: thresholds.near,
-                        far_dbm: thresholds.far,
-                        ..self.status.rules
-                    }));
+                    // Use this poll's time for the entire batch. Reading the clock
+                    // again here would make the next sample look like a rollback.
+                    self.update(
+                        now,
+                        Event::Configure(Rules {
+                            near_dbm: thresholds.near,
+                            far_dbm: thresholds.far,
+                            ..self.status.rules
+                        }),
+                    );
                 }
             }
-            self.update(now, Event::Sample(reading));
-            if self.policy.is_none() {
-                return;
+            if let Some(policy) = &mut self.policy {
+                policy.collect(now, reading);
             }
         }
         self.status.devices = self

@@ -230,3 +230,39 @@ fn virtual_events_have_no_path_to_an_armed_session() {
     assert_eq!(rig.monitor.status().mode, Mode::Armed);
     assert_eq!(rig.monitor.status().phase, Phase::Open);
 }
+
+#[test]
+fn arming_requires_recent_continuous_presence_even_with_a_near_median() {
+    let mut rig = Rig::new();
+    rig.calibrate(-80);
+    assert!(rig.monitor.status().ready);
+    rig.send(1, -65, 1);
+    assert_eq!(rig.monitor.status().rssi, Some(-50));
+    rig.monitor.command(Command::Arm);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    rig.send(1, -50, 3);
+    assert!(!rig.monitor.status().ready);
+    rig.send(1, -50, 1);
+    assert!(rig.monitor.status().ready);
+    rig.clock.0.set(rig.clock.now() + Duration::from_secs(3));
+    rig.monitor.command(Command::Arm);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    assert!(!rig.monitor.status().ready);
+}
+
+#[test]
+fn a_newer_packet_in_the_same_poll_can_cancel_an_expiring_departure() {
+    let mut rig = Rig::armed();
+    rig.send(1, -90, 11);
+    assert_eq!(rig.monitor.status().phase, Phase::Leaving);
+    for (millis, dbm) in [(900, -90), (990, -50)] {
+        rig.radio.readings.borrow_mut().push(Reading {
+            device: Reference::PublicAddress(1),
+            at: rig.clock.now() + Duration::from_millis(millis),
+            dbm,
+        });
+    }
+    rig.tick(1);
+    assert_eq!(rig.session.requests.get(), 0);
+    assert_eq!(rig.monitor.status().phase, Phase::Open);
+}

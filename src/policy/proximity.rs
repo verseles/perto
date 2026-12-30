@@ -23,9 +23,16 @@ impl Policy {
                     "Leitura vencida. Confirme a proximidade de novo.",
                 );
             }
-            Phase::Open | Phase::Leaving if self.present && !self.lost => {
-                self.begin_departure(since, true);
+            Phase::Open if self.present => self.begin_departure(since, true),
+            Phase::Leaving if !self.lost => {
+                // A switch from weak signal to silence is still the same departure.
+                self.lost = true;
+                self.note(
+                    Phase::Leaving,
+                    "Sinal perdido durante a saída. Retorno só com senha.",
+                );
             }
+            Phase::Pending => self.lost = true,
             _ => {}
         }
     }
@@ -43,21 +50,20 @@ impl Policy {
         if !matches!(self.phase, Phase::Open | Phase::Leaving) {
             return;
         }
-        if !self.present {
-            if near {
-                let since = *self.near_since.get_or_insert(sample.at);
-                if sample.at.saturating_sub(since) >= self.rules.return_delay() {
-                    self.present = true;
-                    self.near_since = None;
-                    self.note(Phase::Open, "Presença inicial confirmada.");
-                }
-            } else {
-                self.near_since = None;
+        if near {
+            let since = *self.near_since.get_or_insert(sample.at);
+            if !self.present && sample.at.saturating_sub(since) >= self.rules.return_delay() {
+                self.present = true;
+                self.note(Phase::Open, "Presença inicial confirmada.");
             }
+        } else {
+            self.near_since = None;
+        }
+        if !self.present {
             return;
         }
         if far {
-            if self.phase == Phase::Open || self.lost {
+            if self.phase == Phase::Open {
                 self.begin_departure(sample.at, false);
             }
         } else if self.phase == Phase::Leaving {
@@ -98,6 +104,15 @@ impl Policy {
     }
 
     pub(super) fn request_if_due(&mut self) -> Effect {
+        // The configured tolerance can be shorter than the median's maximum age.
+        if self.phase == Phase::Open
+            && self.present
+            && let Some(last) = self.filter.last()
+            && self.now.saturating_sub(last.at) >= self.rules.exit_delay()
+        {
+            self.filter.reset(self.now);
+            self.missing(last.at);
+        }
         if self.paused
             || self.fault.is_some()
             || self.phase != Phase::Leaving

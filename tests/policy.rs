@@ -403,3 +403,33 @@ fn suspension_rollback_and_pause_cannot_extend_authorization() {
     assert!(!p.present());
     assert!(p.history().iter().any(|e| e.reason.contains("Validade")));
 }
+
+#[test]
+fn alternating_silence_and_weak_readings_never_restart_a_departure() {
+    let mut p = present(Rules::default());
+    for t in [4000, 4500, 5000, 6000, 7000] {
+        sample(&mut p, t, -81);
+    }
+    assert_eq!(p.remaining(), Some(ms(8000)));
+    p.apply(ms(10_000), Event::Tick);
+    assert_eq!(p.remaining(), Some(ms(5000)));
+    sample(&mut p, 11_000, -90);
+    p.apply(ms(14_999), Event::Tick);
+    assert_eq!(p.remaining(), Some(ms(1)));
+    assert_eq!(p.apply(ms(15_000), Event::Tick), Effect::RequestLock);
+    p.apply(ms(15_500), Event::LockConfirmed);
+    assert_eq!(p.phase(), Phase::Password);
+}
+
+#[test]
+fn loss_timeout_can_be_shorter_than_the_filter_window() {
+    let mut p = present(Rules {
+        exit_seconds: 2,
+        ..Rules::default()
+    });
+    assert_eq!(p.apply(ms(4999), Event::Tick), Effect::None);
+    assert_eq!(p.apply(ms(5000), Event::Tick), Effect::RequestLock);
+    assert_eq!(p.apply(ms(5001), Event::Tick), Effect::None);
+    p.apply(ms(5100), Event::LockConfirmed);
+    assert_eq!(p.phase(), Phase::Password);
+}
