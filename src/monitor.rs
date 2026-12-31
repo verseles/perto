@@ -198,6 +198,10 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         if matches!(self.status.mode, Mode::Unavailable(_)) {
             return;
         }
+        // A replacement policy would forget the outstanding lock deadline.
+        if self.status.phase == Phase::Pending && matches!(command, Command::Select(_)) {
+            return;
+        }
         let now = self.clock.now();
         match command {
             Command::Select(address) => {
@@ -210,6 +214,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                     self.fault(Failure::Identity);
                     return;
                 };
+                let paused = self.status.paused;
                 self.status.preview = None;
                 self.status.selected = Some(candidate.device.clone());
                 self.status.calibration = Calibration::default();
@@ -218,6 +223,9 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                     self.status.rules,
                 ));
                 self.update(now, Event::SystemOpened);
+                if paused {
+                    self.update(now, Event::Pause(true));
+                }
             }
             Command::Configure(rules) => {
                 self.status.mode = Mode::Reading;
@@ -258,6 +266,8 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.calibration.interrupt();
         match notice {
             Notice::Locked => self.update(self.clock.now(), Event::LockConfirmed),
+            // An unlock without the expected preceding lock leaves the outcome unknown.
+            Notice::Unlocked if self.status.phase == Phase::Pending => self.fault(Failure::Session),
             Notice::Unlocked => self.update(self.clock.now(), Event::SystemOpened),
             Notice::Failed(error) => self.fault(error),
         }
