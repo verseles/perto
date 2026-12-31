@@ -11,7 +11,8 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends dbus-daemon mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 libx11-xcb1
+        sudo apt-get install -y --no-install-recommends dbus-daemon xvfb xauth python3-gi python3-xlib \
+          mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 libx11-xcb1
     - name: Install pinned components
       shell: bash
       run: |

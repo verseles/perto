@@ -112,7 +112,10 @@ fn tray(handle: AppHandle<Dashboard>) -> Option<Tray> {
     Tray::new(spec, move |event| match event {
         TrayEvent::Activate { token: Some(token) } => handle.activate(token),
         TrayEvent::Activate { .. } => handle.open(),
-        TrayEvent::Menu(id) if id == "open" => handle.open(),
+        TrayEvent::Menu(id) if id == "open" => match Tray::take_activation_token() {
+            Some(token) => handle.activate(token),
+            None => handle.open(),
+        },
         TrayEvent::Menu(id) if id == "quit" => handle.quit(),
         TrayEvent::Menu(id) => handle.update(move |s, tx| {
             if let Some(action) = Menu::from_live(s.live.as_ref()).action(&id) {
