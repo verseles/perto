@@ -47,18 +47,9 @@ impl Catalog {
                     .iter()
                     .position(|b| *b == 0)
                     .unwrap_or(packet.label.len());
-                let name: String = String::from_utf8_lossy(&packet.label[..end])
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(48)
-                    .collect();
-                let name = if name.trim().is_empty() {
-                    "Aparelho BLE".to_string()
-                } else {
-                    name
-                };
+                let label = String::from_utf8_lossy(&packet.label[..end]);
                 self.ids.insert(packet.identifier, id);
-                self.new.push(Device { id, name });
+                self.new.push(Device::from_label(id, &label));
                 id
             }
         };

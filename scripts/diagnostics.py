@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 
 OUTPUT = Path("target/diagnostics")
 BINARY = Path("target/debug") / ("perto.exe" if os.name == "nt" else "perto")
@@ -18,7 +19,7 @@ SCENES = {
     "celular": "pause",
     "guia": "guide-start",
     "opcoes": "history-enable",
-    "observacao": f"ble-{0xAB0000000010}",
+    "observacao": "ble-1" if sys.platform == "darwin" else f"ble-{0xAB0000000010}",
     "acessibilidade": "retention-day",
 }
 
@@ -65,6 +66,17 @@ def capture(scene, theme, width, height, focus=False):
             or (focus and not controls[SCENES[scene]]["focusVisible"])):
         raise ValueError(f"Check {tree} for incorrect size, theme, labels, scene or focus")
     check_layout(tree, data, controls)
+    if scene == "observacao":
+        # Identical names and address suffixes must still be visually distinguishable.
+        expected = {"nº 1", "nº 2"} if sys.platform == "darwin" else {"AB0000000010", "CD0000000010"}
+        refs = [e for e in data["elements"] if (e.get("key") or "").startswith("reference-")]
+        if {e["text"] for e in refs} != expected:
+            raise ValueError(f"{tree}: indistinguishable references")
+        for ref in refs:
+            row = controls[ref["key"].replace("reference-", "ble-")]
+            x, _, w, _ = ref["rect"]
+            if x + w > row["rect"][0] + row["rect"][2] or not row["label"].endswith(ref["text"]):
+                raise ValueError(f"{tree}: reference outside its row or missing accessible label")
     print(name, flush=True)
 
 

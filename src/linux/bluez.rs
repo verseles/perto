@@ -61,21 +61,12 @@ fn catalog(objects: &Objects, adapter: &str) -> Catalog {
         {
             continue;
         }
-        let label: String = props
+        let label = props
             .get("Alias")
             .or_else(|| props.get("Name"))
             .and_then(Value::as_str)
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(48)
-            .collect();
-        let name = if label.trim().is_empty() {
-            "Aparelho BLE".to_string()
-        } else {
-            label
-        };
-        candidates.insert(path.as_str().into(), Device { id: address, name });
+            .unwrap_or_default();
+        candidates.insert(path.as_str().into(), Device::from_label(address, label));
     }
     candidates.retain(|_, d| counts[&d.id] == 1);
     candidates

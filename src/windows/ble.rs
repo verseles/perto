@@ -88,23 +88,9 @@ fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Fa
         let Some(address) = endpoint_address(&info) else {
             continue;
         };
-        let name: String = info
-            .Name()
-            .map_err(read_error)?
-            .to_string_lossy()
-            .chars()
-            .filter(|ch| {
-                !ch.is_control() && !matches!(ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-            })
-            .take(48)
-            .collect();
-        let name = if name.trim().is_empty() {
-            "Aparelho BLE".into()
-        } else {
-            name
-        };
+        let label = info.Name().map_err(read_error)?.to_string_lossy();
         let id = info.Id().map_err(read_error)?.to_string_lossy();
-        catalog.insert(id, Device { id: address, name });
+        catalog.insert(id, Device::from_label(address, &label));
     }
     // Do not offer ambiguous mappings even when two endpoints share a friendly name.
     let mut counts = BTreeMap::new();

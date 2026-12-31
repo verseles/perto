@@ -8,6 +8,7 @@ use perto::{
     preferences::Example,
 };
 use rune::{Color, El, col, el, row};
+use std::collections::HashSet;
 
 pub(super) fn view(s: &Dashboard, p: Style) -> El {
     let mut tabs = row().gap(5.).padding(4.).radius(12.).fill(p.low);
@@ -230,13 +231,26 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .wrap(),
         );
     }
+    // Keep a separate non-truncating identifier, even for long or right-to-left names.
+    let mut seen = HashSet::new();
+    let mut ambiguous = HashSet::new();
+    for device in &live.devices {
+        let suffix = device.id & 0xff_ffff;
+        if !seen.insert(suffix) {
+            ambiguous.insert(suffix);
+        }
+    }
     for device in &live.devices {
         let selected = live.selected.as_ref() == Some(device);
-        let name = if cfg!(target_os = "macos") {
-            format!("{} · nº {}", device.name, device.id)
+        let suffix = device.id & 0xff_ffff;
+        let reference = if cfg!(target_os = "macos") {
+            format!("nº {}", device.id)
+        } else if ambiguous.contains(&suffix) {
+            format!("{:012X}", device.id)
         } else {
-            format!("{} · {:012X}", device.name, device.id)
+            format!("{suffix:06X}")
         };
+        let name = format!("{} · {reference}", device.name);
         list = list.child(
             control(
                 row(),
@@ -256,7 +270,8 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .border(1., if selected { p.accent } else { p.line })
             .hover_border(p.accent)
             .child(glyph(&icons::BLUETOOTH, 18., p.accent))
-            .child(label_text(&name, 14., p.ink).grow(1.).truncate())
+            .child(label_text(&device.name, 14., p.ink).grow(1.).truncate())
+            .child(label_text(&reference, 13., p.soft).key(format!("reference-{}", device.id)))
             .child(radio(p, selected)),
         );
     }

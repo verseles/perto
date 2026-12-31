@@ -15,6 +15,27 @@ pub struct Device {
     pub name: String,
 }
 
+impl Device {
+    /// A label is untrusted, even when the computer already recognizes this device.
+    pub(crate) fn from_label(id: u64, label: &str) -> Self {
+        let name: String = label
+            .chars()
+            .filter(|ch| !ch.is_control() && !matches!(ch,
+                '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            ))
+            .take(48)
+            .collect();
+        let name = match name.trim() {
+            "" => "Aparelho BLE",
+            text => text,
+        };
+        Self {
+            id,
+            name: name.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Reading,
@@ -378,5 +399,26 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             .map(|c| c.device.clone())
             .collect();
         self.update(now, Event::Tick);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn untrusted_labels_cannot_reorder_or_split_an_endpoint_row() {
+        assert_eq!(
+            Device::from_label(1, "\u{202e}Relógio\n\u{2067}\u{2028}").name,
+            "Relógio"
+        );
+        assert_eq!(
+            Device::from_label(2, " \u{061c}\u{2029}\r").name,
+            "Aparelho BLE"
+        );
+        assert_eq!(
+            Device::from_label(3, &"á".repeat(150)).name.chars().count(),
+            48
+        );
     }
 }

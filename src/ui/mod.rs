@@ -60,10 +60,17 @@ fn app() -> App<Dashboard> {
                 } else {
                     None
                 };
-                live.devices.push(Device {
-                    id: 0xAB00_0000_0010,
-                    name: "Exemplo de teste · Relógio".into(),
-                });
+                let ids = if cfg!(target_os = "macos") {
+                    [1, 2]
+                } else {
+                    [0xAB00_0000_0010, 0xCD00_0000_0010]
+                };
+                for id in ids {
+                    live.devices.push(Device {
+                        id,
+                        name: "Exemplo de teste · Relógio com nome muito longo".into(),
+                    });
+                }
                 s.live = Some(live);
             }),
             ("primeiro-uso", |s| *s = Dashboard::isolated()),
