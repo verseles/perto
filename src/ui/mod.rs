@@ -22,6 +22,17 @@ fn app() -> App<Dashboard> {
             ("inicio", Dashboard::scene_home),
             ("regras", Dashboard::scene_rules),
             ("teste", Dashboard::scene_test),
+            ("guia", |s| {
+                s.scene_rules();
+                s.section = Section::Calibration;
+                for _ in 0..3 {
+                    perto::simulator::guide(&mut s.calibration, s.prefs.example);
+                }
+                let t = s.calibration.thresholds().unwrap();
+                s.prefs.rules.near_dbm = t.near;
+                s.prefs.rules.far_dbm = t.far;
+                s.sim.act(Action::Configure(s.prefs.rules));
+            }),
             ("opcoes", |s| {
                 s.scene_rules();
                 s.section = Section::Options;

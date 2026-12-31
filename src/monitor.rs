@@ -26,6 +26,8 @@ pub enum Mode {
 pub enum Command {
     Select(u64),
     Measure(Position),
+    Guide,
+    CancelGuide,
     Configure(Rules),
     Arm,
     Disarm,
@@ -182,8 +184,16 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 }
                 Mode::Reading => {
                     policy.preview();
-                    self.status.predictions = self.status.predictions.saturating_add(1);
-                    self.status.preview = Some(policy.history()[0].reason);
+                    if !self
+                        .status
+                        .calibration
+                        .step()
+                        .is_some_and(crate::signal::Step::running)
+                        && self.status.calibration.capturing().is_none()
+                    {
+                        self.status.predictions = self.status.predictions.saturating_add(1);
+                        self.status.preview = Some(policy.history()[0].reason);
+                    }
                 }
                 Mode::Unavailable(_) => return,
             }
@@ -196,6 +206,9 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         self.status.message = policy.history()[0].reason;
         self.status.paused = policy.paused();
         self.status.rules = policy.rules();
+        if !policy.paused() && policy.phase() == Phase::Open && policy.stable_near() {
+            self.status.calibration.confirm_return();
+        }
         self.status.ready = self.status.limitation.is_none()
             && !policy.paused()
             && policy.phase() == Phase::Open
@@ -233,7 +246,19 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 }
                 self.status.preview = None;
                 self.status.rules = rules;
+                self.status.calibration.interrupt();
                 self.update(now, Event::Configure(rules));
+            }
+            Command::Guide if self.policy.is_some() && !self.status.paused => {
+                self.status.mode = Mode::Reading;
+                self.status.preview = None;
+                self.status.calibration.start_guide(now);
+                self.status.ready = false;
+            }
+            Command::CancelGuide if self.status.calibration.step().is_some() => {
+                self.status.mode = Mode::Reading;
+                self.status.calibration = Calibration::default();
+                self.status.ready = false;
             }
             Command::Measure(position) if self.policy.is_some() && !self.status.paused => {
                 self.status.mode = Mode::Reading;

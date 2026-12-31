@@ -16,6 +16,7 @@ SCENES = {
     "primeiro-uso": "device-watch",
     "calibracao": "measure-desk",
     "celular": "pause",
+    "guia": "guide-start",
     "opcoes": "history-enable",
     "acessibilidade": "retention-day",
 }

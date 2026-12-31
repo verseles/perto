@@ -93,12 +93,31 @@ pub struct Thresholds {
     pub far: i16,
 }
 
+pub const WALK_SECONDS: u64 = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Desk,
+    Walk(u64),
+    Away,
+    Return,
+    Done,
+    Retry,
+}
+
+impl Step {
+    pub fn running(self) -> bool {
+        matches!(self, Self::Desk | Self::Walk(_) | Self::Away | Self::Return)
+    }
+}
+
 /// Calibration is deliberately ephemeral. A change of device creates a new measurement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Calibration {
     desk: Vec<i16>,
     away: Vec<i16>,
     capture: Option<Position>,
+    step: Option<Step>,
     interrupted: bool,
     last: Duration,
 }
@@ -111,9 +130,33 @@ impl Calibration {
             return;
         }
         self.away.clear();
+        self.step = None;
         self.capture = Some(position);
         self.interrupted = false;
         self.last = now;
+    }
+
+    pub fn start_guide(&mut self, now: Duration) {
+        self.start(Position::Desk, now);
+        self.step = Some(Step::Desk);
+    }
+
+    pub fn step(&self) -> Option<Step> {
+        self.step
+    }
+
+    pub fn confirm_return(&mut self) {
+        if self.step == Some(Step::Return) {
+            self.step = Some(Step::Done);
+        }
+    }
+
+    pub fn central_range(&self, position: Position) -> Option<(i16, i16)> {
+        let values = match position {
+            Position::Desk => &self.desk,
+            Position::Away => &self.away,
+        };
+        (values.len() == SAMPLES).then(|| (values[1], values[SAMPLES - 2]))
     }
 
     pub fn progress(&self) -> (usize, usize) {
@@ -129,6 +172,10 @@ impl Calibration {
     }
 
     pub fn interrupt(&mut self) {
+        if self.step.is_some_and(Step::running) {
+            self.step = None;
+            self.interrupted = true;
+        }
         if let Some(position) = self.capture.take() {
             self.values(position).clear();
             self.interrupted = true;
@@ -144,6 +191,19 @@ impl Calibration {
 
     /// A partial series cannot span a stale signal, a pause or a session change.
     pub fn expire(&mut self, now: Duration) {
+        if let Some(Step::Walk(_)) = self.step {
+            let Some(elapsed) = now.checked_sub(self.last) else {
+                return self.interrupt();
+            };
+            let remaining = WALK_SECONDS.saturating_sub(elapsed.as_secs());
+            if remaining == 0 {
+                // Start at this poll, so buffered packets from the walk cannot count.
+                self.start(Position::Away, now);
+                self.step = Some(Step::Away);
+            } else {
+                self.step = Some(Step::Walk(remaining));
+            }
+        }
         let Some(position) = self.capture else { return };
         let timeout = if self.values(position).is_empty() {
             FIRST_SAMPLE_TIMEOUT
@@ -172,6 +232,12 @@ impl Calibration {
         if values.len() == SAMPLES {
             values.sort_unstable();
             self.capture = None;
+            self.step = match self.step {
+                Some(Step::Desk) => Some(Step::Walk(WALK_SECONDS)),
+                Some(Step::Away) if self.thresholds().is_some() => Some(Step::Return),
+                Some(Step::Away) => Some(Step::Retry),
+                step => step,
+            };
         }
     }
 

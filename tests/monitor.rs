@@ -356,3 +356,67 @@ fn unsupported_session_can_measure_and_preview_but_cannot_be_armed() {
         assert_eq!(rig.session.requests.get(), 0);
     }
 }
+
+#[test]
+fn guide_ignores_the_walk_and_needs_a_fresh_return_even_when_previously_armed() {
+    use perto::signal::{Step, WALK_SECONDS};
+    let mut rig = Rig::armed();
+    rig.monitor.command(Command::Guide);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    rig.send(1, -45, 7);
+    assert_eq!(
+        rig.monitor.status().calibration.step(),
+        Some(Step::Walk(WALK_SECONDS))
+    );
+    rig.send(1, -70, WALK_SECONDS - 1);
+    assert_eq!(rig.monitor.status().calibration.step(), Some(Step::Walk(1)));
+    assert_eq!(rig.monitor.status().calibration.progress(), (7, 0));
+    rig.send(1, -85, 7);
+    let status = rig.monitor.status();
+    assert_eq!(status.calibration.step(), Some(Step::Return));
+    assert_eq!(
+        status.calibration.central_range(Position::Away),
+        Some((-85, -85))
+    );
+    assert_eq!(
+        status.calibration.central_range(Position::Desk),
+        Some((-45, -45))
+    );
+    assert!(status.calibration.accepts(status.rules));
+    rig.monitor.command(Command::Arm);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    rig.send(1, -45, 7);
+    assert_eq!(rig.monitor.status().calibration.step(), Some(Step::Done));
+    assert!(rig.monitor.status().ready);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    assert_eq!(rig.session.requests.get(), 0);
+}
+
+#[test]
+fn guide_handles_interruption_overlap_and_cancellation_without_consent() {
+    use perto::signal::{Step, WALK_SECONDS};
+    let mut rig = Rig::new();
+    rig.select();
+    rig.monitor.command(Command::Guide);
+    rig.send(1, -50, 7);
+    rig.monitor.command(Command::Pause(true));
+    rig.monitor.command(Command::Pause(false));
+    rig.send(1, -90, 20);
+    assert_eq!(rig.monitor.status().calibration.step(), None);
+    assert!(rig.monitor.status().calibration.interrupted());
+    rig.monitor.command(Command::Guide);
+    rig.send(1, -45, 7);
+    rig.tick(WALK_SECONDS);
+    rig.send(1, -48, 7);
+    assert_eq!(rig.monitor.status().calibration.step(), Some(Step::Retry));
+    assert!(!rig.monitor.status().ready);
+    rig.monitor.command(Command::CancelGuide);
+    assert_eq!(rig.monitor.status().calibration.progress(), (0, 0));
+    rig.monitor.command(Command::Guide);
+    rig.send(1, -45, 7);
+    rig.tick(WALK_SECONDS);
+    rig.tick(15);
+    assert!(rig.monitor.status().calibration.interrupted());
+    assert_eq!(rig.monitor.status().calibration.progress(), (7, 0));
+    assert_eq!(rig.session.requests.get(), 0);
+}

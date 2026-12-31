@@ -36,6 +36,8 @@ pub(super) enum Intent {
     Section(Section),
     Example(Example),
     Measure(Position),
+    Guide,
+    CancelGuide,
     Rules(Rules),
     Finish,
     Restore,
@@ -263,12 +265,26 @@ impl Dashboard {
                     self.save();
                 }
             }
-            Intent::Measure(position) => {
+            Intent::Measure(_) | Intent::Guide | Intent::CancelGuide => {
                 if self.live.is_some() {
-                    self.live_command(Command::Measure(position));
+                    self.live_command(match intent {
+                        Intent::Measure(position) => Command::Measure(position),
+                        Intent::Guide => Command::Guide,
+                        _ => Command::CancelGuide,
+                    });
                 } else {
-                    simulator::measure(&mut self.calibration, position, self.prefs.example);
-                    if let Some(t) = self.calibration.thresholds() {
+                    match intent {
+                        Intent::Measure(position) => {
+                            simulator::measure(&mut self.calibration, position, self.prefs.example)
+                        }
+                        Intent::Guide => {
+                            simulator::guide(&mut self.calibration, self.prefs.example)
+                        }
+                        _ => self.calibration = Calibration::default(),
+                    }
+                    if let Some(t) = self.calibration.thresholds()
+                        && (self.prefs.rules.near_dbm, self.prefs.rules.far_dbm) != (t.near, t.far)
+                    {
                         self.rules_changed(Rules {
                             near_dbm: t.near,
                             far_dbm: t.far,

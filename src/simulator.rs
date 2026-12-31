@@ -6,7 +6,7 @@ use crate::{
     preferences::Example,
     rules::{Rules, Shortcut},
     session::{Boundary, Failure},
-    signal::{Calibration, Position, Reading, Reference, SAMPLES},
+    signal::{Calibration, Position, Reading, Reference, SAMPLES, Step, WALK_SECONDS},
 };
 use std::{collections::HashSet, time::Duration};
 
@@ -36,9 +36,29 @@ pub fn measure(calibration: &mut Calibration, position: Position, example: Examp
         Position::Desk => (Level::Desk, 0),
         Position::Away => (Level::Away, 10),
     };
+    calibration.start(position, Duration::from_secs(start));
+    measure_series(calibration, example, level, start);
+}
+
+/// Advance the same guide without sleeping or reading a real clock.
+pub fn guide(calibration: &mut Calibration, example: Example) {
+    match calibration.step() {
+        Some(Step::Walk(_)) => {
+            let start = SAMPLES as u64 - 1 + WALK_SECONDS;
+            calibration.expire(Duration::from_secs(start));
+            measure_series(calibration, example, Level::Away, start);
+        }
+        Some(Step::Return) => calibration.confirm_return(),
+        _ => {
+            calibration.start_guide(Duration::ZERO);
+            measure_series(calibration, example, Level::Desk, 0);
+        }
+    }
+}
+
+fn measure_series(calibration: &mut Calibration, example: Example, level: Level, start: u64) {
     let device = Reference::Example(example);
     let base = level.dbm(example, Rules::default()).unwrap();
-    calibration.start(position, Duration::from_secs(start));
     const DRIFT: [i16; SAMPLES] = [1, -1, 2, 0, -2, 1, -1];
     for (i, delta) in DRIFT.iter().enumerate() {
         let at = Duration::from_secs(start + i as u64);

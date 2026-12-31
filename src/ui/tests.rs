@@ -288,3 +288,21 @@ fn settings_persist_but_test_decisions_and_identifiers_never_enter_local_activit
     focused_enter(&mut rt, "history-enable");
     assert!(!rt.state.prefs.options.history && !log.exists());
 }
+
+#[test]
+fn the_guide_can_be_rehearsed_or_cancelled_at_minimum_size() {
+    use perto::signal::Step;
+    let mut rt = runtime(MIN, false);
+    click(&mut rt, "section-calibration");
+    focused_enter(&mut rt, "guide-start");
+    assert!(matches!(rt.state.calibration.step(), Some(Step::Walk(_))));
+    focused_enter(&mut rt, "guide-stop");
+    assert_eq!(rt.state.calibration.progress(), (0, 0));
+    for id in ["guide-start", "guide-leave", "guide-return"] {
+        focused_enter(&mut rt, id);
+    }
+    assert_eq!(rt.state.calibration.step(), Some(Step::Done));
+    assert!(rt.state.calibration.accepts(rt.state.rules()));
+    assert!(rt.state.live.is_none());
+    assert!(rt.state.history.entries().is_empty());
+}
