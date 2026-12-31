@@ -45,6 +45,27 @@ fn app() -> App<Dashboard> {
                 s.prefs.options.reduce_motion = true;
                 s.prefs.options.history = true;
             }),
+            // Synthetic layout fixture. Like every scene, isolated from the live worker.
+            ("observacao", |s| {
+                use perto::{
+                    monitor::{Device, Snapshot},
+                    session::Limitation,
+                };
+                *s = Dashboard::isolated();
+                let mut live = Snapshot::new(s.rules());
+                live.limitation = if cfg!(target_os = "macos") {
+                    Some(Limitation::MacSession)
+                } else if cfg!(target_os = "linux") {
+                    Some(Limitation::Logind)
+                } else {
+                    None
+                };
+                live.devices.push(Device {
+                    id: 0xAB00_0000_0010,
+                    name: "Exemplo de teste · Relógio".into(),
+                });
+                s.live = Some(live);
+            }),
             ("primeiro-uso", |s| *s = Dashboard::isolated()),
             ("celular", |s| {
                 s.scene_home();

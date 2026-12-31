@@ -1,5 +1,7 @@
 """Exercise the extracted Linux app with a private display, bus and home directory."""
 
+import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -15,6 +17,10 @@ from Xlib import X, display
 from Xlib.ext import xtest
 
 import dist
+import private_bluez
+
+if not __debug__:
+    raise RuntimeError("Desktop checks require Python assertions")
 
 WATCHER = "org.kde.StatusNotifierWatcher"
 NOTIFICATIONS = "org.freedesktop.Notifications"
@@ -100,7 +106,28 @@ class Desktop:
         self.bus.close_sync()
 
 
-def verify(process, home, desktop):
+def measure_idle(process, label, seconds):
+    if not seconds:
+        return
+    directory = Path("/proc") / str(process.pid)
+
+    def ticks():
+        # Fields 14 and 15 are utime and stime, after the parenthesized command.
+        fields = (directory / "stat").read_text().rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+
+    time.sleep(3)
+    start = time.monotonic()
+    before = ticks()
+    time.sleep(seconds)
+    elapsed = time.monotonic() - start
+    cpu = 100 * (ticks() - before) / os.sysconf("SC_CLK_TCK") / elapsed
+    resident = int((directory / "statm").read_text().split()[1]) * os.sysconf("SC_PAGESIZE")
+    print(f"{label} over {elapsed:.1f}s, CPU {cpu:.2f}% of one core, "
+          f"RSS {resident / (1024 ** 2):.1f} MiB", flush=True)
+
+
+def verify(process, home, desktop, seconds):
     screen = display.Display()
 
     def find_window():
@@ -139,6 +166,7 @@ def verify(process, home, desktop):
         return prefs.exists() and json.loads(prefs.read_bytes())["preferences"]["options"][name]
 
     time.sleep(0.5)
+    measure_idle(process, "Simulation", seconds)
     click("primeiro-uso", "section-options")
     click("opcoes", "login-item")
     wait_for(login.exists, "autostart entry")
@@ -164,6 +192,27 @@ def verify(process, home, desktop):
     desktop.choose("Encerrar observação")
     wait_for(lambda: "Encerrar observação" not in desktop.items(), "simulation tray state")
     print("Tray, isolated radio failure, notification delivery and activity verified", flush=True)
+    # Offer a synthetic paired endpoint on the private bus. No login service
+    # or locker is present. The live worker can only preview a departure.
+    radio = private_bluez.Radio(desktop)
+    click("primeiro-uso", "observe")
+    wait_for(lambda: radio.count >= 5, "fresh synthetic advertisements")
+    click("observacao", private_bluez.KEY)
+    desktop.choose("Pausar monitoramento")
+    desktop.choose("Retomar monitoramento")
+    wait_for(lambda: "Pausar monitoramento" in desktop.items(), "monitor resumed")
+    measure_idle(process, "Read-only with synthetic BlueZ at 2.5 Hz", seconds)
+    time.sleep(4)
+    radio.dbm = -86
+    wait_for(lambda: len(desktop.alerts) >= 2, "read-only prediction", 22)
+    assert "teria solicitado" in desktop.alerts[1][1], desktop.alerts
+    desktop.choose("Encerrar observação")
+    wait_for(lambda: radio.stopped, "discovery shutdown")
+    events = [row["event"] for row in json.loads(history.read_bytes())["entries"]]
+    assert events[:7] == ["Stopped", "Preview", "Weak", "Resumed", "Paused", "Selected",
+                          "Started"], events
+    assert len(desktop.alerts) == 2 and private_bluez.ADDRESS not in history.read_text()
+    print("Synthetic BlueZ selection, tray pause/resume, preview and shutdown verified", flush=True)
     click("primeiro-uso", "section-options")
     click("opcoes", "history-enable")
     wait_for(lambda: not history.exists() and not option("history"), "activity deletion")
@@ -175,7 +224,10 @@ def verify(process, home, desktop):
     screen.close()
 
 
-def run(home):
+@contextmanager
+def private_desktop(home):
+    with tarfile.open(dist.DIST / dist.archive_name("linux-x86_64")) as tar:
+        tar.extractall(home, filter="data")
     # Launch a private daemon without service activation or external include paths.
     config = home / "test-bus.conf"
     config.write_text(f"""<busconfig>
@@ -191,38 +243,45 @@ def run(home):
             assert address.startswith(f"unix:path={home}/bus")
             desktop = Desktop(address)
             try:
-                env = {"PATH": os.environ["PATH"], "DISPLAY": os.environ["DISPLAY"],
-                       "XAUTHORITY": os.environ["XAUTHORITY"], "HOME": str(home),
+                env = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HOME": str(home),
                        "XDG_RUNTIME_DIR": str(home), "XDG_CONFIG_HOME": str(home / "config"),
                        "XDG_DATA_HOME": str(home / "data"), "XDG_CACHE_HOME": str(home / "cache"),
-                       "DBUS_SESSION_BUS_ADDRESS": address, "DBUS_SYSTEM_BUS_ADDRESS": address,
-                       "XDG_SESSION_TYPE": "x11", "LANG": "C.UTF-8"}
-                with subprocess.Popen([home / "perto"], env=env, cwd=home) as app:
-                    try:
-                        verify(app, home, desktop)
-                    finally:
-                        if app.poll() is None:
-                            app.terminate()
+                       "DBUS_SESSION_BUS_ADDRESS": address, "DBUS_SYSTEM_BUS_ADDRESS": address}
+                yield desktop, env
             finally:
                 desktop.close()
         finally:
             daemon.terminate()
 
 
+def run(home, seconds):
+    with private_desktop(home) as (desktop, env):
+        env.update(DISPLAY=os.environ["DISPLAY"], XAUTHORITY=os.environ["XAUTHORITY"],
+                   XDG_SESSION_TYPE="x11", XDG_CURRENT_DESKTOP="GNOME")
+        with subprocess.Popen([home / "perto"], env=env, cwd=home) as app:
+            try:
+                verify(app, home, desktop, seconds)
+            finally:
+                if app.poll() is None:
+                    app.terminate()
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--private-display", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--idle-seconds", type=int, default=0,
+                        help="Measure child CPU and RSS during each idle interval (max 600 s)")
+    options = parser.parse_args()
+    if not 0 <= options.idle_seconds <= 600:
+        parser.error("--idle-seconds must be in 0..600")
+    if not options.private_display:
         # Do not send input to an existing display or inherit a desktop session.
         subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
-                        sys.executable, __file__, "--private-display"],
+                        sys.executable, __file__, "--private-display", *sys.argv[1:]],
                        env={k: v for k, v in os.environ.items() if k not in
                             {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"}},
-                       timeout=100, check=True)
-    elif sys.argv[1:] == ["--private-display"]:
+                       timeout=120 + 2 * options.idle_seconds, check=True)
+    else:
         assert "xvfb-run" in os.environ["XAUTHORITY"]
         with tempfile.TemporaryDirectory() as tmp:
-            archive = dist.DIST / dist.archive_name("linux-x86_64")
-            with tarfile.open(archive) as tar:
-                tar.extractall(tmp, filter="data")
-            run(Path(tmp))
-    else:
-        raise SystemExit("Run without arguments")
+            run(Path(tmp), options.idle_seconds)

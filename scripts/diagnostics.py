@@ -18,6 +18,7 @@ SCENES = {
     "celular": "pause",
     "guia": "guide-start",
     "opcoes": "history-enable",
+    "observacao": f"ble-{0xAB0000000010}",
     "acessibilidade": "retention-day",
 }
 
