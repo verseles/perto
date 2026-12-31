@@ -245,6 +245,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
                 Intent::Live(Command::Select(device.id)),
             )
             .role("radio")
+            .disabled(live.phase == perto::policy::Phase::Pending)
             .checked(selected)
             .h(60.)
             .center_y()

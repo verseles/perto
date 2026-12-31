@@ -223,6 +223,56 @@ fn pause_device_change_and_restart_disarm_or_cancel_counts() {
 }
 
 #[test]
+fn changing_a_device_never_resumes_a_paused_observation() {
+    let mut rig = Rig::armed();
+    rig.monitor.command(Command::Pause(true));
+    rig.send(2, -48, 4);
+    rig.monitor.command(Command::Select(2));
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+    assert!(rig.monitor.status().paused);
+    assert!(!rig.monitor.status().ready);
+    rig.monitor.command(Command::Measure(Position::Desk));
+    rig.send(2, -48, 9);
+    rig.send(2, -89, 15);
+    assert_eq!(rig.monitor.status().rssi, None);
+    assert_eq!(rig.monitor.status().preview, None);
+    assert_eq!(rig.monitor.status().calibration.progress(), (0, 0));
+    rig.monitor.command(Command::Pause(false));
+    rig.send(2, -48, 1);
+    assert_eq!(rig.monitor.status().rssi, Some(-48));
+    assert_eq!(rig.session.requests.get(), 0);
+}
+
+#[test]
+fn changing_reference_or_receiving_only_an_unlock_cannot_erase_a_pending_request() {
+    let mut rig = Rig::armed();
+    rig.tick(10);
+    assert_eq!(rig.monitor.status().phase, Phase::Pending);
+    rig.send(2, -49, 3);
+    let original = rig.monitor.status().selected.clone();
+    rig.monitor.command(Command::Select(2));
+    assert_eq!(rig.monitor.status().selected, original);
+    assert_eq!(rig.monitor.status().phase, Phase::Pending);
+    rig.tick(2);
+    assert_eq!(
+        rig.monitor.status().mode,
+        Mode::Unavailable(Failure::Lock(LockError::Timeout))
+    );
+    assert_eq!(rig.session.requests.get(), 1);
+
+    let mut rig = Rig::armed();
+    rig.tick(10);
+    rig.monitor.notice(Notice::Unlocked);
+    assert_eq!(
+        rig.monitor.status().mode,
+        Mode::Unavailable(Failure::Session)
+    );
+    rig.send(1, -50, 6);
+    rig.send(1, -88, 20);
+    assert_eq!(rig.session.requests.get(), 1);
+}
+
+#[test]
 fn virtual_events_have_no_path_to_an_armed_session() {
     let rig = Rig::armed();
     let mut sim = Simulator::new(Example::Phone, Rules::default());
