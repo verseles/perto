@@ -1,0 +1,48 @@
+name: Test and package
+description: Run native Rust and Rune tests, build, extract, smoke test and upload one portable build
+inputs:
+  platform:
+    description: Native system and architecture
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+    # Quality covers Linux. The other adapters only compile on their own system.
+    - name: Lint the native adapter
+      if: runner.os != 'Linux'
+      shell: bash
+      run: cargo clippy --locked --workspace --all-targets -- -D warnings
+    - name: Test policy, adapters, storage and UI
+      shell: bash
+      run: cargo test --locked --workspace
+    - name: Exercise Rune in both themes and sizes
+      shell: bash
+      run: |
+        cargo build --locked
+        python scripts/diagnostics.py
+    - name: Save screenshots, trees and rendering logs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: diagnostics-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: target/diagnostics/
+        if-no-files-found: warn
+        retention-days: 14
+    - name: Build and verify extracted package
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        cargo build --release --locked
+        python scripts/dist.py package "$PLATFORM"
+    - name: Retain package and checksum
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: package-${{ inputs.platform }}-${{ github.run_id }}
+        path: target/dist/
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 14
+        # Only the ephemeral artifact for this platform in this run can be retried.
+        overwrite: true
