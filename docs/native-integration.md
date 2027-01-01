@@ -60,9 +60,11 @@ and stops only its own discovery session on exit.
 The [session client](../src/linux/session.rs) uses
 [logind](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
 to resolve the caller's active local graphical user session and user ID.
-It checks the session type, owner, remote flag and lock hint. If PID lookup
-is unavailable for a user service, the current session ID must resolve and
-pass the same checks. It also verifies that the desktop service belongs to
+It checks the session type, owner, remote flag and lock hint. Desktops start
+apps from the systemd user manager, where the PID belongs to no session. In
+that case the client tries `XDG_SESSION_ID` and then the user's `Display`
+session, which must pass the same checks. It also starts the GNOME locker's
+on-demand bus service if needed and verifies that the desktop service belongs to
 this user and initially reports inactive. A missing or uncertain check
 limits the app to observation.
 
@@ -73,9 +75,12 @@ limits the app to observation.
 
 Perto sends `Lock` to the verified desktop service. It requires both
 `GetActive` and logind's `LockedHint` to report locked before recording
-confirmation. They can change in either order. A disagreement lasting
-two seconds or a service owner change stops the monitor. A screen saver
-may blank without locking. These reports are evidence of OS state and do
+confirmation. They can change in either order. GNOME replies to `Lock` only
+after its animation, so a slow reply counts as a submitted request and the
+five-second confirmation deadline applies. A screen may blank without
+locking. The monitor keeps running and can still request the lock. A lock
+hint that the locker contradicts for two seconds or a service owner change
+stops the monitor. These reports are evidence of OS state and do
 not establish who is at the keyboard. Test each desktop with its actual
 lock policy using the [field procedure](field-validation.md). No service
 is installed and the app never changes the lock policy.

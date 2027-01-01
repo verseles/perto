@@ -13,6 +13,7 @@ use std::{
 const ADAPTER: &str = "/org/bluez/hci0";
 const DEVICE: &str = "/org/bluez/hci0/dev_AB_00_00_00_00_10";
 const ID: u64 = 0xab00_0000_0010;
+const USER_PATH: &str = "/org/freedesktop/login1/user/_1000";
 const SESSION_PATH: &str = "/org/freedesktop/login1/session/_32";
 const ADAPTER_IFACE: &str = "org.bluez.Adapter1";
 const DEVICE_IFACE: &str = "org.bluez.Device1";
@@ -65,6 +66,9 @@ struct State {
     start: Option<String>,
     filter: bool,
     stopped: bool,
+    /// Started by the systemd user manager, like every app in a GNOME menu.
+    detached: bool,
+    slow: bool,
 }
 
 struct Mock(&'static str, Arc<Mutex<State>>);
@@ -147,6 +151,14 @@ impl Interface for Mock {
         args: &mut Decoder<'_>,
     ) -> Result<EncodedBody, MethodError> {
         let mut state = self.1.lock().unwrap();
+        if state.slow && member == "Lock" {
+            state.locks += 1;
+            state.hint = true;
+            drop(state);
+            thread::sleep(TIMEOUT + Duration::from_millis(100));
+            self.1.lock().unwrap().active = true;
+            return Ok(EncodedBody::encode(&())?);
+        }
         match (self.0, member) {
             (MANAGED, "GetManagedObjects") => return Ok(EncodedBody::encode(&(devices(),))?),
             (ADAPTER_IFACE, "SetDiscoveryFilter") => {
@@ -158,7 +170,12 @@ impl Interface for Mock {
             (ADAPTER_IFACE, "StopDiscovery") => {
                 state.stopped = state.start.as_deref() == context.sender()
             }
-            (MANAGER, "GetSessionByPID") if args.read_u32()? == std::process::id() => {
+            (MANAGER, "GetUser") if args.read_u32()? == uid() => {
+                return Ok(EncodedBody::encode(&(ObjectPath::from_static(USER_PATH),))?);
+            }
+            (MANAGER, "GetSessionByPID")
+                if !state.detached && args.read_u32()? == std::process::id() =>
+            {
                 return Ok(EncodedBody::encode(&(ObjectPath::from_static(
                     SESSION_PATH,
                 ),))?);
@@ -171,10 +188,13 @@ impl Interface for Mock {
     }
 
     fn get_property(&self, key: &str) -> Option<Result<Value, MethodError>> {
-        if matches!(key, "Powered" | "Discovering") {
-            Some(Ok(Value::Bool(true)))
-        } else {
-            None
+        match key {
+            "Powered" | "Discovering" => Some(Ok(Value::Bool(true))),
+            "Display" => Some(Ok(Value::Struct(vec![
+                Value::Str("2".into()),
+                Value::ObjectPath(ObjectPath::from_static(SESSION_PATH)),
+            ]))),
+            _ => None,
         }
     }
 
@@ -202,6 +222,7 @@ impl Services {
         for (path, iface) in [
             (ROOT, MANAGER),
             (SESSION_PATH, SESSION),
+            (USER_PATH, USER),
             ("/org/gnome/ScreenSaver", GNOME),
             ("/ScreenSaver", KDE),
             ("/", MANAGED),
@@ -266,6 +287,8 @@ fn bluez_uses_fresh_signals_and_owns_only_its_discovery_session() {
     assert_eq!(readings[0].device, Reference::Native(ID));
     assert_eq!(readings[0].dbm, -61);
     assert!(source.poll().unwrap().is_empty());
+    services.emit(DEVICE, DEVICE_IFACE, "RSSI", Value::I16(127));
+    assert!(source.poll().unwrap().is_empty(), "no measurement");
     services.emit(DEVICE, DEVICE_IFACE, "Paired", Value::Bool(false));
     assert_eq!(source.poll().unwrap_err(), Failure::Identity);
     drop(source);
@@ -309,6 +332,56 @@ fn both_lockers_require_two_confirmations_and_reject_remote_sessions() {
         assert_eq!(desktop.request_lock(), Err(LockError::Denied));
         assert_eq!(services.state.lock().unwrap().locks, 1);
     }
+}
+
+#[test]
+fn an_app_outside_the_session_scope_finds_the_users_graphical_session() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    services.state.lock().unwrap().detached = true;
+    // An ID left behind in the user manager by an earlier login must not matter.
+    for id in [None, Some("stale")] {
+        let login = Login::connect(bus.client(), id).unwrap();
+        assert_eq!(login.path.as_str(), SESSION_PATH);
+    }
+    services.state.lock().unwrap().remote = true;
+    assert!(matches!(
+        Login::connect(bus.client(), None),
+        Err(Limitation::Logind)
+    ));
+}
+
+#[test]
+fn a_reply_slower_than_the_timeout_still_waits_for_confirmation() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    let mut desktop = services.session(&bus, "GNOME");
+    services.state.lock().unwrap().slow = true;
+    // The reply is lost, yet the peer finishes locking just after the timeout.
+    desktop.request_lock().unwrap();
+    assert!(matches!(&*desktop.notices(true), [Notice::Locked]));
+    assert_eq!(services.state.lock().unwrap().locks, 1);
+}
+
+#[test]
+fn a_blank_screen_is_not_a_lock_and_can_still_be_locked() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    let mut desktop = services.session(&bus, "GNOME");
+    services.state.lock().unwrap().active = true;
+    services.emit(SESSION_PATH, SESSION, "IdleHint", Value::Bool(true));
+    for _ in 0..3 {
+        assert!(desktop.notices(false).is_empty());
+        let Ok(local) = &mut desktop.local else {
+            unreachable!()
+        };
+        assert!(local.mismatch.is_none());
+        local.checked = Duration::ZERO;
+    }
+    services.emit(SESSION_PATH, SESSION, "IdleHint", Value::Bool(false));
+    desktop.request_lock().unwrap();
+    services.state.lock().unwrap().hint = true;
+    assert!(matches!(&*desktop.notices(true), [Notice::Locked]));
 }
 
 #[test]

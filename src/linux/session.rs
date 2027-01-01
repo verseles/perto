@@ -13,8 +13,11 @@ const LOGIN: &str = "org.freedesktop.login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 const ROOT: &str = "/org/freedesktop/login1";
 const SESSION: &str = "org.freedesktop.login1.Session";
+const USER: &str = "org.freedesktop.login1.User";
 const GNOME: &str = "org.gnome.ScreenSaver";
 const KDE: &str = "org.freedesktop.ScreenSaver";
+/// A cold session service can take a while to claim its name.
+const ACTIVATION: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
 struct Locker {
@@ -68,6 +71,65 @@ fn locked(props: &VarDict, expected_id: Option<&str>) -> Result<bool, Limitation
     boolean("LockedHint").ok_or(Limitation::Logind)
 }
 
+/// Find the session this process belongs to, and the ID it must report if known.
+fn resolve<'a>(
+    bus: &Connection,
+    peer: &str,
+    session_id: Option<&'a str>,
+) -> rune_dbus::Result<(ObjectPath, Option<&'a str>)> {
+    let pid = std::process::id();
+    let owned = bus.call(
+        Some(peer),
+        ROOT,
+        Some(MANAGER),
+        "GetSessionByPID",
+        &(pid,),
+        TIMEOUT,
+    );
+    if let Ok(path) = owned {
+        return Ok((path, session_id));
+    }
+    // Desktops start apps from the systemd user manager, outside the session's
+    // cgroup. Its environment may name the session.
+    if let Some(id) = session_id
+        && let Ok(path) = bus.call(
+            Some(peer),
+            ROOT,
+            Some(MANAGER),
+            "GetSession",
+            &(id,),
+            TIMEOUT,
+        )
+    {
+        return Ok((path, Some(id)));
+    }
+    // GNOME removes that variable. Like GNOME Shell, ask for the user's graphical
+    // session. The caller still has to verify that it is local, active and ours.
+    let user: ObjectPath = bus.call(
+        Some(peer),
+        ROOT,
+        Some(MANAGER),
+        "GetUser",
+        &(uid(),),
+        TIMEOUT,
+    )?;
+    let display: Value = bus.call(
+        Some(peer),
+        user.as_str(),
+        Some(PROPERTIES),
+        "Get",
+        &(USER, "Display"),
+        TIMEOUT,
+    )?;
+    display
+        .as_struct()
+        .and_then(|fields| fields.get(1))
+        .and_then(Value::as_object_path)
+        .filter(|path| path.as_str() != "/")
+        .map(|path| (path.clone(), None))
+        .ok_or_else(|| rune_dbus::Error::Protocol("no graphical session".into()))
+}
+
 struct Login {
     bus: Connection,
     peer: String,
@@ -82,28 +144,7 @@ impl Login {
         let err = |_| Limitation::Logind;
         let replaced = watch_owner(&bus, LOGIN).map_err(err)?;
         let peer = owner(&bus, LOGIN).map_err(err)?;
-        let path: ObjectPath = bus
-            .call(
-                Some(&peer),
-                ROOT,
-                Some(MANAGER),
-                "GetSessionByPID",
-                &(std::process::id(),),
-                TIMEOUT,
-            )
-            .or_else(|e| {
-                // Some systemd user services run in a separate cgroup.
-                let id = session_id.ok_or(e)?;
-                bus.call(
-                    Some(&peer),
-                    ROOT,
-                    Some(MANAGER),
-                    "GetSession",
-                    &(id,),
-                    TIMEOUT,
-                )
-            })
-            .map_err(err)?;
+        let (path, expected_id) = resolve(&bus, &peer, session_id).map_err(err)?;
         let power = bus
             .subscribe(
                 MatchRule::signal()
@@ -132,7 +173,7 @@ impl Login {
             power,
             changes,
         };
-        if locked(&login.properties()?, session_id)? {
+        if locked(&login.properties()?, expected_id)? {
             return Err(Limitation::Logind);
         }
         Ok(login)
@@ -201,6 +242,16 @@ impl Saver {
     fn connect(bus: Connection, locker: Locker) -> Result<Self, Limitation> {
         let interface = locker.service;
         let err = |_| Limitation::Locker;
+        // GNOME starts this service on demand, and asking who owns the name does not
+        // count as demand. A locker that cannot be activated must already be running.
+        let _ = bus.call::<_, u32>(
+            Some(BUS),
+            BUS_PATH,
+            Some(BUS),
+            "StartServiceByName",
+            &(interface, 0u32),
+            ACTIVATION,
+        );
         let replaced = watch_owner(&bus, interface).map_err(err)?;
         let peer = owner(&bus, interface).map_err(err)?;
         let user: u32 = bus
@@ -339,6 +390,12 @@ impl Local {
         self.checked = now;
         let (hint, active) = self.status()?;
         if hint != active {
+            // A screen can stay blank without being locked for as long as the
+            // desktop's lock delay. The policy has its own deadline for a request.
+            if active || pending {
+                self.mismatch = None;
+                return Ok(None);
+            }
             // The compositor and logind can update in either order.
             let start = *self.mismatch.get_or_insert(now);
             if now.saturating_sub(start) >= Duration::from_secs(2) {
@@ -390,11 +447,12 @@ impl Session for Desktop {
 
     fn request_lock(&mut self) -> Result<(), LockError> {
         let local = self.local.as_mut().map_err(|_| LockError::Denied)?;
+        // Drain boundaries first. An unrelated change, such as the idle hint, must not
+        // turn into a refusal. A blanked screen still needs to be locked.
         if local.locked
-            || local.mismatch.is_some()
-            || !matches!(local.status(), Ok((false, false)))
-            || !matches!(local.login.refresh(), Ok(false))
-            || !matches!(local.saver.refresh(), Ok(false))
+            || local.login.refresh().is_err()
+            || local.saver.refresh().is_err()
+            || !matches!(local.status(), Ok((false, _)))
         {
             return Err(LockError::Denied);
         }
@@ -402,20 +460,23 @@ impl Session for Desktop {
             return Err(LockError::Cancelled);
         }
         let locker = &local.saver;
-        locker
-            .bus
-            .call(
-                Some(&locker.peer),
-                locker.path,
-                Some(locker.interface),
-                "Lock",
-                &(),
-                TIMEOUT,
-            )
-            .map_err(|error| match error.error_name() {
-                Some("org.freedesktop.DBus.Error.AccessDenied") => LockError::Denied,
-                _ => LockError::Failed,
-            })
+        let reply = locker.bus.call(
+            Some(&locker.peer),
+            locker.path,
+            Some(locker.interface),
+            "Lock",
+            &(),
+            TIMEOUT,
+        );
+        match reply {
+            // GNOME answers only after its lock animation, or never if the screen was
+            // already blank. The request was sent. Confirmation decides the outcome.
+            Ok(()) | Err(rune_dbus::Error::TimedOut) => Ok(()),
+            Err(error) if error.error_name() == Some("org.freedesktop.DBus.Error.AccessDenied") => {
+                Err(LockError::Denied)
+            }
+            Err(_) => Err(LockError::Failed),
+        }
     }
 }
 

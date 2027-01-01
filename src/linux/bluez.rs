@@ -4,7 +4,7 @@ use crate::{
     clock::Clock,
     monitor::{Device, Source},
     session::Failure,
-    signal::{FRESH, Reading, Reference, parse_address},
+    signal::{FRESH, RSSI_UNAVAILABLE, Reading, Reference, parse_address},
 };
 use rune_dbus::{Connection, MatchRule, Message, ObjectPath, SubscriptionId, Value, VarDict};
 use std::{
@@ -196,10 +196,13 @@ impl Bluez {
         let Some(rssi) = props.get("RSSI") else {
             return Ok(None);
         };
-        let dbm = rssi
-            .as_i16()
-            .filter(|v| (-127..=20).contains(v))
-            .ok_or(Failure::Read)?;
+        let dbm = rssi.as_i16().ok_or(Failure::Read)?;
+        if dbm == RSSI_UNAVAILABLE {
+            return Ok(None);
+        }
+        if !(-127..=20).contains(&dbm) {
+            return Err(Failure::Read);
+        }
         Ok(Some(Reading {
             device: Reference::Native(device.id),
             at: BootClock.now(),

@@ -55,8 +55,10 @@ fn watch_owner(bus: &Connection, name: &str) -> rune_dbus::Result<SubscriptionId
 
 pub(crate) fn run(driver: &mut Driver<'_>) -> Result<(), Failure> {
     let bus = Connection::system_timeout(TIMEOUT).map_err(|_| Failure::Radio)?;
-    let (source, devices) = bluez::Bluez::start(bus)?;
+    // Starting the locker's bus service can take seconds. Do it before the radio,
+    // whose polls must never be that far apart.
     let session = session::Desktop::open(driver.active.clone());
+    let (source, devices) = bluez::Bluez::start(bus)?;
     driver.drive(BootClock, source, session, devices);
     Ok(())
 }
