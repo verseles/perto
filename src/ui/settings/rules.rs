@@ -52,11 +52,14 @@ pub(super) fn stepper(p: Style, r: Rules, field: Field) -> El {
     let value = field.value(r);
     let step = |suffix: &str, title: &str, shape, delta| {
         let next = field.adjust(r, delta);
-        control(
-            el(),
-            &format!("{id}-{suffix}"),
-            &format!("{title} · {label}, {value}"),
-            Intent::Rules(next),
+        enabled(
+            control(
+                el(),
+                &format!("{id}-{suffix}"),
+                &format!("{title} · {label}, {value}"),
+                Intent::Rules(next),
+            ),
+            next.valid(),
         )
         .size(
             if p.large { 44. } else { 31. },
@@ -66,7 +69,6 @@ pub(super) fn stepper(p: Style, r: Rules, field: Field) -> El {
         .radius(8.)
         .hover(p.hover)
         .press(p.tint)
-        .disabled(!next.valid())
         .child(glyph(shape, 15., p.accent))
     };
     row()

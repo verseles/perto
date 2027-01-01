@@ -84,11 +84,12 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 if finished { p.green } else { p.soft },
             ))
             .child(
-                p.button(id, name, None, Kind::Secondary, Intent::Measure(position))
-                    .label(format!("{name} · {title}"))
-                    .disabled(disabled)
-                    .opacity(if disabled { 0.55 } else { 1. })
-                    .w(112.),
+                enabled(
+                    p.button(id, name, None, Kind::Secondary, Intent::Measure(position)),
+                    !disabled,
+                )
+                .label(format!("{name} · {title}"))
+                .w(112.),
             );
         if position == Position::Desk {
             item = item.border_sides([0., 0., 1., 0.], p.line);
@@ -204,15 +205,16 @@ pub(super) fn consent(live: &Snapshot, p: Style) -> El {
         .gap(12.)
         .child(copy(text, 13., p.soft).w_full().wrap())
         .child(
-            p.button(
-                "arm",
-                label,
-                Some(&icons::LOCK),
-                Kind::Primary,
-                Intent::Live(action),
+            enabled(
+                p.button(
+                    "arm",
+                    label,
+                    Some(&icons::LOCK),
+                    Kind::Primary,
+                    Intent::Live(action),
+                ),
+                active || live.ready,
             )
-            .disabled(!active && !live.ready)
-            .opacity(if active || live.ready { 1. } else { 0.55 })
             .self_start(),
         )
 }
@@ -284,7 +286,7 @@ fn guide(p: Style, calibration: &Calibration, live: bool, unavailable: bool) -> 
             Intent::CancelGuide,
         ));
     }
-    buttons = buttons.child(
+    buttons = buttons.child(enabled(
         p.button(
             id,
             label,
@@ -295,9 +297,9 @@ fn guide(p: Style, calibration: &Calibration, live: bool, unavailable: bool) -> 
                 Kind::Primary
             },
             action,
-        )
-        .disabled(unavailable && !running),
-    );
+        ),
+        running || !unavailable,
+    ));
     let guidance = col()
         .grow(1.)
         .gap(4.)

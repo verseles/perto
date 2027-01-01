@@ -248,15 +248,16 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         let now = self.clock.now();
         match command {
             Command::Select(id) => {
-                self.status.mode = Mode::Reading;
+                // The row may have gone quiet between the last frame and the click.
+                // Keep the current observation. The next snapshot drops that row.
                 let Some(candidate) = self
                     .catalog
                     .iter()
                     .find(|c| c.device.id == id && c.stable(now))
                 else {
-                    self.fault(Failure::Identity);
                     return;
                 };
+                self.status.mode = Mode::Reading;
                 let paused = self.status.paused;
                 self.status.preview = None;
                 self.status.selected = Some(candidate.device.clone());

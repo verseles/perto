@@ -2,7 +2,16 @@ use super::*;
 use perto::{activity::Event, preferences::Retention};
 use rune::{LoginItemStatus, col, row};
 
-fn switch(p: Style, id: &str, label: &str, help: &str, value: bool, setting: Setting) -> El {
+/// The text of an unavailable option often says why, so only its knob fades.
+fn switch(
+    p: Style,
+    id: &str,
+    label: &str,
+    help: &str,
+    value: bool,
+    setting: Setting,
+    available: bool,
+) -> El {
     control(
         row(),
         id,
@@ -24,7 +33,8 @@ fn switch(p: Style, id: &str, label: &str, help: &str, value: bool, setting: Set
             .child(label_text(label, 14., p.ink))
             .child(copy(help, 13., p.soft).w_full().wrap()),
     )
-    .child(p.knob(value))
+    .child(p.knob(value).opacity(if available { 1. } else { 0.55 }))
+    .disabled(!available)
 }
 
 fn divider(p: Style) -> El {
@@ -78,35 +88,29 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
     };
     let general = p
         .card()
-        .child(
-            switch(
-                p,
-                "login-item",
-                "Iniciar com o sistema",
-                startup,
-                login,
-                Setting::Login,
-            )
-            .disabled(
-                !can_apply
-                    || desktop.busy
-                    || !desktop.login.is_some_and(|status| {
-                        status.is_supported() && status != LoginItemStatus::NotFound
-                    }),
-            ),
-        )
+        .child(switch(
+            p,
+            "login-item",
+            "Iniciar com o sistema",
+            startup,
+            login,
+            Setting::Login,
+            can_apply
+                && !desktop.busy
+                && desktop.login.is_some_and(|status| {
+                    status.is_supported() && status != LoginItemStatus::NotFound
+                }),
+        ))
         .child(divider(p))
-        .child(
-            switch(
-                p,
-                "notifications",
-                "Notificações",
-                notify,
-                opts.notifications,
-                Setting::Notifications,
-            )
-            .disabled(!can_apply),
-        )
+        .child(switch(
+            p,
+            "notifications",
+            "Notificações",
+            notify,
+            opts.notifications,
+            Setting::Notifications,
+            can_apply,
+        ))
         .child(divider(p))
         .child(
             row()
@@ -128,17 +132,15 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
             Kind::Link,
             Intent::Section(Section::Activity),
         ));
-    let mut history = p.card().child(
-        switch(
-            p,
-            "history-enable",
-            "Registrar atividade",
-            "Manter horários e motivos neste computador. Desativar apaga os registros.",
-            opts.history,
-            Setting::History,
-        )
-        .disabled(!enabled),
-    );
+    let mut history = p.card().child(switch(
+        p,
+        "history-enable",
+        "Registrar atividade",
+        "Manter horários e motivos neste computador. Desativar apaga os registros.",
+        opts.history,
+        Setting::History,
+        enabled,
+    ));
     if opts.history {
         let mut periods = row().gap(6.);
         for (id, label, value) in [
@@ -148,20 +150,22 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         ] {
             let selected = opts.retention == value;
             periods = periods.child(
-                p.button(
-                    id,
-                    label,
-                    None,
-                    if selected {
-                        Kind::Selected
-                    } else {
-                        Kind::Secondary
-                    },
-                    Intent::Setting(Setting::Retention(value)),
+                super::enabled(
+                    p.button(
+                        id,
+                        label,
+                        None,
+                        if selected {
+                            Kind::Selected
+                        } else {
+                            Kind::Secondary
+                        },
+                        Intent::Setting(Setting::Retention(value)),
+                    ),
+                    enabled,
                 )
                 .role("radio")
-                .checked(selected)
-                .disabled(!enabled),
+                .checked(selected),
             );
         }
         history = history.child(divider(p).key("retention-line")).child(
@@ -186,41 +190,35 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
     }
     let access = p
         .card()
-        .child(
-            switch(
-                p,
-                "contrast",
-                "Alto contraste",
-                "Reforçar textos, contornos e foco do teclado.",
-                opts.high_contrast,
-                Setting::Contrast,
-            )
-            .disabled(!enabled),
-        )
+        .child(switch(
+            p,
+            "contrast",
+            "Alto contraste",
+            "Reforçar textos, contornos e foco do teclado.",
+            opts.high_contrast,
+            Setting::Contrast,
+            enabled,
+        ))
         .child(divider(p))
-        .child(
-            switch(
-                p,
-                "large",
-                "Controles maiores",
-                "Ampliar botões, abas e ajustes de valores.",
-                opts.large_controls,
-                Setting::Large,
-            )
-            .disabled(!enabled),
-        )
+        .child(switch(
+            p,
+            "large",
+            "Controles maiores",
+            "Ampliar botões, abas e ajustes de valores.",
+            opts.large_controls,
+            Setting::Large,
+            enabled,
+        ))
         .child(divider(p))
-        .child(
-            switch(
-                p,
-                "motion",
-                "Reduzir movimento",
-                "Evitar animações ao navegar e mudar opções.",
-                opts.reduce_motion,
-                Setting::Motion,
-            )
-            .disabled(!enabled),
-        );
+        .child(switch(
+            p,
+            "motion",
+            "Reduzir movimento",
+            "Evitar animações ao navegar e mudar opções.",
+            opts.reduce_motion,
+            Setting::Motion,
+            enabled,
+        ));
     col()
         .gap(12.)
         .child(p.heading("Geral"))
@@ -351,27 +349,27 @@ pub(super) fn activity(s: &Dashboard, p: Style) -> El {
             row()
                 .center_y()
                 .justify_between()
-                .child(
+                .child(super::enabled(
                     p.button(
                         "history-prev",
                         "Anterior",
                         None,
                         Kind::Secondary,
                         Intent::HistoryPage(index.saturating_sub(1)),
-                    )
-                    .disabled(index == 0),
-                )
+                    ),
+                    index > 0,
+                ))
                 .child(copy(&format!("{} de {pages}", index + 1), 13., p.soft))
-                .child(
+                .child(super::enabled(
                     p.button(
                         "history-next",
                         "Próxima",
                         None,
                         Kind::Secondary,
                         Intent::HistoryPage(index + 1),
-                    )
-                    .disabled(index + 1 >= pages),
-                ),
+                    ),
+                    index + 1 < pages,
+                )),
         );
     }
     body

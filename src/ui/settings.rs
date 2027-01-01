@@ -44,12 +44,8 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 .center()
                 .gap(8.)
                 .checked(selected)
-                .fill(if selected {
-                    p.raised
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if selected { p.raised } else { p.hover })
+                .fill(if selected { p.tab } else { Color::TRANSPARENT })
+                .hover(if selected { p.tab } else { p.hover })
                 .child(glyph(shape, 16., ink))
                 .child(label_text(title, 13., ink)),
         );
@@ -80,7 +76,7 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                 row()
                     .center_y()
                     .gap(10.)
-                    .child(p.badge(s.mode(), tone))
+                    .child(p.badge(s.mode(), tone).self_center())
                     .child(p.button(
                         "try-settings",
                         "Testar regras",
@@ -172,23 +168,23 @@ fn device(s: &Dashboard, p: Style) -> El {
             .grow(1.)
             .wrap(),
         )
-        .child(
+        .child(enabled(
             p.button(
                 "observe",
                 "Observar Bluetooth",
                 Some(&icons::BLUETOOTH),
                 Kind::Secondary,
                 Intent::Observe,
-            )
-            .disabled(s.handle.is_none() || s.storage != Storage::Ready),
-        );
+            ),
+            s.handle.is_some() && s.storage == Storage::Ready,
+        ));
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let platform = {
         let support = "Sem monitor compatível neste sistema. Use a simulação.";
         row()
             .gap(10.)
             .center_y()
-            .child(p.badge("Indisponível", Tone::Amber))
+            .child(p.badge("Indisponível", Tone::Amber).self_center())
             .child(copy(support, 13., p.soft).grow(1.).wrap())
     };
     pane.child(platform).child(footer(
@@ -252,14 +248,16 @@ fn observation(live: &Snapshot, p: Style) -> El {
         };
         let name = format!("{} · {reference}", device.name);
         list = list.child(
-            control(
-                row(),
-                &format!("ble-{}", device.id),
-                &name,
-                Intent::Live(Command::Select(device.id)),
+            enabled(
+                control(
+                    row(),
+                    &format!("ble-{}", device.id),
+                    &name,
+                    Intent::Live(Command::Select(device.id)),
+                ),
+                live.phase != perto::policy::Phase::Pending,
             )
             .role("radio")
-            .disabled(live.phase == perto::policy::Phase::Pending)
             .checked(selected)
             .h(60.)
             .center_y()
@@ -299,16 +297,16 @@ fn observation(live: &Snapshot, p: Style) -> El {
                 Kind::Link,
                 Intent::Simulation,
             ))
-            .child(
+            .child(enabled(
                 p.button(
                     "to-calibration",
                     "Calibrar sinal",
                     Some(&icons::NEXT),
                     Kind::Primary,
                     Intent::Section(Section::Calibration),
-                )
-                .disabled(live.selected.is_none() || matches!(live.mode, Mode::Unavailable(_))),
-            ),
+                ),
+                live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)),
+            )),
     )
 }
 

@@ -5,6 +5,8 @@ use std::{collections::VecDeque, time::Duration};
 pub const FRESH: Duration = Duration::from_secs(3);
 const WINDOW: usize = 5;
 pub const SAMPLES: usize = 7;
+/// Bluetooth reports this value when a packet arrived without a measurement.
+pub const RSSI_UNAVAILABLE: i16 = 127;
 const FIRST_SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
