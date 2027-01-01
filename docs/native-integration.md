@@ -78,9 +78,10 @@ Perto sends `Lock` to the verified desktop service. It requires both
 confirmation. They can change in either order. GNOME replies to `Lock` only
 after its animation, so a slow reply counts as a submitted request and the
 five-second confirmation deadline applies. A screen may blank without
-locking. The monitor keeps running and can still request the lock. A lock
-hint that the locker contradicts for two seconds or a service owner change
-stops the monitor. These reports are evidence of OS state and do
+locking, and a busy desktop may leave its locker silent. The monitor keeps
+running and can still request the lock. It stops after ten seconds of silence,
+after a lock hint that the locker contradicts for two seconds or when a
+service changes owner. These reports are evidence of OS state and do
 not establish who is at the keyboard. Test each desktop with its actual
 lock policy using the [field procedure](field-validation.md). No service
 is installed and the app never changes the lock policy.

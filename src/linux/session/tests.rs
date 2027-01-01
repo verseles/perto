@@ -68,7 +68,8 @@ struct State {
     stopped: bool,
     /// Started by the systemd user manager, like every app in a GNOME menu.
     detached: bool,
-    slow: bool,
+    /// This method answers just after the client stopped waiting.
+    slow: &'static str,
 }
 
 struct Mock(&'static str, Arc<Mutex<State>>);
@@ -151,13 +152,19 @@ impl Interface for Mock {
         args: &mut Decoder<'_>,
     ) -> Result<EncodedBody, MethodError> {
         let mut state = self.1.lock().unwrap();
-        if state.slow && member == "Lock" {
-            state.locks += 1;
-            state.hint = true;
+        if state.slow == member {
+            let locking = member == "Lock";
+            if locking {
+                state.locks += 1;
+                state.hint = true;
+            }
             drop(state);
             thread::sleep(TIMEOUT + Duration::from_millis(100));
-            self.1.lock().unwrap().active = true;
-            return Ok(EncodedBody::encode(&())?);
+            state = self.1.lock().unwrap();
+            if locking {
+                state.active = true;
+                return Ok(EncodedBody::encode(&())?);
+            }
         }
         match (self.0, member) {
             (MANAGED, "GetManagedObjects") => return Ok(EncodedBody::encode(&(devices(),))?),
@@ -356,11 +363,39 @@ fn a_reply_slower_than_the_timeout_still_waits_for_confirmation() {
     let bus = Bus::new();
     let services = Services::start(&bus);
     let mut desktop = services.session(&bus, "GNOME");
-    services.state.lock().unwrap().slow = true;
+    services.state.lock().unwrap().slow = "Lock";
     // The reply is lost, yet the peer finishes locking just after the timeout.
     desktop.request_lock().unwrap();
     assert!(matches!(&*desktop.notices(true), [Notice::Locked]));
     assert_eq!(services.state.lock().unwrap().locks, 1);
+}
+
+#[test]
+fn a_silent_locker_is_tolerated_for_a_while_and_can_still_be_locked() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    let mut desktop = services.session(&bus, "GNOME");
+    services.state.lock().unwrap().slow = "GetActive";
+    fn recheck(desktop: &mut Desktop, silence: Duration) -> Vec<Notice> {
+        let Ok(local) = &mut desktop.local else {
+            unreachable!()
+        };
+        local.checked = Duration::ZERO;
+        local.silent = local.silent.map(|_| BootClock.now() - silence);
+        desktop.notices(false)
+    }
+    assert!(recheck(&mut desktop, Duration::ZERO).is_empty());
+    assert!(recheck(&mut desktop, PATIENCE / 2).is_empty());
+    desktop.request_lock().unwrap();
+    assert!(desktop.notices(true).is_empty());
+    assert!(matches!(
+        &*recheck(&mut desktop, PATIENCE),
+        [Notice::Failed(Failure::Session)]
+    ));
+    let mut state = services.state.lock().unwrap();
+    (state.slow, state.hint, state.active) = ("", true, true);
+    drop(state);
+    assert!(matches!(&*desktop.notices(true), [Notice::Locked]));
 }
 
 #[test]

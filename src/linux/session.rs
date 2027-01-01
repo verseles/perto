@@ -18,6 +18,8 @@ const GNOME: &str = "org.gnome.ScreenSaver";
 const KDE: &str = "org.freedesktop.ScreenSaver";
 /// A cold session service can take a while to claim its name.
 const ACTIVATION: Duration = Duration::from_secs(5);
+/// A loaded desktop can leave its locker silent for a while without losing it.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy)]
 struct Locker {
@@ -305,17 +307,20 @@ impl Saver {
         })
     }
 
-    fn active(&self) -> Result<bool, Failure> {
-        self.bus
-            .call(
-                Some(&self.peer),
-                self.path,
-                Some(self.interface),
-                "GetActive",
-                &(),
-                TIMEOUT,
-            )
-            .map_err(|_| Failure::Session)
+    /// `None` means that the locker did not answer in time.
+    fn active(&self) -> Result<Option<bool>, Failure> {
+        match self.bus.call(
+            Some(&self.peer),
+            self.path,
+            Some(self.interface),
+            "GetActive",
+            &(),
+            TIMEOUT,
+        ) {
+            Ok(active) => Ok(Some(active)),
+            Err(rune_dbus::Error::TimedOut) => Ok(None),
+            Err(_) => Err(Failure::Session),
+        }
     }
 
     fn refresh(&self) -> Result<bool, Failure> {
@@ -337,6 +342,7 @@ struct Local {
     locked: bool,
     checked: Duration,
     mismatch: Option<Duration>,
+    silent: Option<Duration>,
 }
 
 impl Local {
@@ -363,16 +369,15 @@ impl Local {
             locked: false,
             checked: BootClock.now(),
             mismatch: None,
+            silent: None,
         }
     }
 
-    fn status(&self) -> Result<(bool, bool), Failure> {
-        let hint = self
-            .login
+    fn hint(&self) -> Result<bool, Failure> {
+        self.login
             .properties()
             .and_then(|p| locked(&p, None))
-            .map_err(|_| Failure::Session)?;
-        Ok((hint, self.saver.active()?))
+            .map_err(|_| Failure::Session)
     }
 
     fn poll(&mut self, pending: bool) -> Result<Option<Notice>, Failure> {
@@ -388,7 +393,15 @@ impl Local {
             return Ok(None);
         }
         self.checked = now;
-        let (hint, active) = self.status()?;
+        let hint = self.hint()?;
+        let Some(active) = self.saver.active()? else {
+            let start = *self.silent.get_or_insert(now);
+            if !pending && now.saturating_sub(start) >= PATIENCE {
+                return Err(Failure::Session);
+            }
+            return Ok(None);
+        };
+        self.silent = None;
         if hint != active {
             // A screen can stay blank without being locked for as long as the
             // desktop's lock delay. The policy has its own deadline for a request.
@@ -452,7 +465,7 @@ impl Session for Desktop {
         if local.locked
             || local.login.refresh().is_err()
             || local.saver.refresh().is_err()
-            || !matches!(local.status(), Ok((false, _)))
+            || local.hint() != Ok(false)
         {
             return Err(LockError::Denied);
         }
