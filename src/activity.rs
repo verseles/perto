@@ -272,7 +272,8 @@ impl History {
             _ => {}
         }
         let cause = self.departure.take();
-        if matches!(event, Event::Preview | Event::Requested)
+        // A refused request goes straight to the fault.
+        if matches!(event, Event::Preview | Event::Requested | Event::LockFault)
             && let Some(cause) = cause
         {
             self.entries.push_front(cause);
@@ -340,10 +341,14 @@ mod tests {
         history.push(options, Event::Weak, 1_020);
         history.push(options, Event::Paused, 1_021);
         history.push(options, Event::Preview, 1_022);
+        history.push(options, Event::Missing, 1_030);
+        history.push(options, Event::LockFault, 1_040);
         let kept: Vec<_> = history.entries.iter().map(|e| (e.at, e.event)).collect();
         assert_eq!(
             kept,
             [
+                (1_040, Event::LockFault),
+                (1_030, Event::Missing),
                 (1_022, Event::Preview),
                 (1_021, Event::Paused),
                 (1_010, Event::Requested),

@@ -11,7 +11,7 @@ target.
 | Windows x64 | Native build, extracted executable, Rune and test doubles | Paired public advertisements, lock screen and WTS confirmation. See the [Windows checklist](windows-validation.md). |
 | Apple Silicon | Native build, extracted bundle, privacy key, synthetic CoreBluetooth packet mapping and observation-only gate | App permission flow, actual CoreBluetooth reception and identity stability. No real lock path. |
 | Linux x64 X11 | Extracted GUI on Xvfb. Private tray host, alerts, autostart file, synthetic BlueZ and missing-session fallback | Physical BlueZ plus GNOME and KDE sessions with logind |
-| Linux x64 Wayland | Extracted GUI on GNOME Shell 48.7 and KWin 6.3.6 with virtual monitors. Frame and tray quit observed on each. | Physical BlueZ |
+| Linux x64 Wayland | Extracted GUI on GNOME Shell 48.7 and KWin 6.3.6 with virtual monitors. Frame and tray quit observed on each. | Physical BlueZ and the packaged app in a complete desktop login |
 | Linux session protocol | Private D-Bus peers exercise both desktop interfaces, ownership, refusal, state disagreement and confirmation | A real lock on X11 |
 | Linux lock on Wayland | GNOME Shell 46.0 and 50.1, KWin 5.27.11 and 6.6.7, each with its own locker and logind in a disposable container. The worker locked the session, saw both confirmations and the unlock. | Physical BlueZ, a graphics card and a typed sign-in |
 
