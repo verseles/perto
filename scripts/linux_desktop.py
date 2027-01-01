@@ -276,7 +276,9 @@ if __name__ == "__main__":
         parser.error("--idle-seconds must be in 0..600")
     if not options.private_display:
         # Do not send input to an existing display or inherit a desktop session.
-        subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
+        # By default Xvfb resets when its last client leaves, and drops whoever connects then.
+        subprocess.run(["xvfb-run", "-a", "-s",
+                        "-screen 0 1280x900x24 -nolisten tcp -noreset",
                         sys.executable, __file__, "--private-display", *sys.argv[1:]],
                        env={k: v for k, v in os.environ.items() if k not in
                             {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"}},
