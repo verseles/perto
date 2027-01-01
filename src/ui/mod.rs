@@ -65,10 +65,12 @@ fn app() -> App<Dashboard> {
                 } else {
                     [0xAB00_0000_0010, 0xCD00_0000_0010]
                 };
-                for id in ids {
+                for (id, level) in ids.into_iter().zip([-46, -71]) {
+                    live.levels.insert(id, level);
                     live.devices.push(Device {
                         id,
                         name: "Exemplo de teste · Relógio com nome muito longo".into(),
+                        ..Device::default()
                     });
                 }
                 s.live = Some(live);
@@ -109,6 +111,7 @@ fn app() -> App<Dashboard> {
                 live.selected = Some(Device {
                     id: 1,
                     name: "Relógio de exemplo com nome longo".into(),
+                    ..Device::default()
                 });
                 live.rssi = Some(-79);
                 live.phase = Phase::Leaving;

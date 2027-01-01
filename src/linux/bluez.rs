@@ -66,7 +66,13 @@ fn catalog(objects: &Objects, adapter: &str) -> Catalog {
             .or_else(|| props.get("Name"))
             .and_then(Value::as_str)
             .unwrap_or_default();
-        candidates.insert(path.as_str().into(), Device::from_label(address, label));
+        candidates.insert(
+            path.as_str().into(),
+            Device {
+                paired: true,
+                ..Device::from_label(address, label)
+            },
+        );
     }
     candidates.retain(|_, d| counts[&d.id] == 1);
     candidates

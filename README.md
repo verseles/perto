@@ -19,7 +19,7 @@ preferences and a guided calibration. Live features are experimental.
 
 | Platform | Read-only BLE | Optional real lock | Portable demo |
 | --- | --- | --- | --- |
-| Windows x64 | Repeated advertisements from paired public addresses | Local console with WTS confirmation | ZIP with `perto.exe` |
+| Windows x64 | Advertisements from any device nearby | Local console with WTS confirmation | ZIP with `perto.exe` |
 | macOS Apple Silicon | CoreBluetooth in the app bundle, with permission | Unavailable. Observation and predictions only | ZIP with `Perto.app` |
 | Linux x64 | BlueZ with a powered adapter and paired public address | Verified local GNOME or KDE session on Wayland or X11, with logind and the desktop locker | `tar.gz` with `perto` |
 
@@ -98,17 +98,18 @@ device, RSSI, monitoring switch, rules and recent activity.
 
 ## Live observation and calibration
 
-1. Start **Configuração → Aparelho → Observar Bluetooth** in a local
+1. Start **Configuração → Aparelho → Procurar meu aparelho** in a local
    graphical session. **Somente leitura** previews decisions. On macOS
    launch `Perto.app` and approve Bluetooth access only if you want it.
    On Linux a missing local session or locker can restrict observation
    to predictions. An unavailable radio or permission failure shows a reason.
-2. Select a device you can recognize. The list needs at least three packets
-   spanning one second. A name alone is insufficient. On Windows and Linux
-   check the public address suffix. A macOS number lasts for the current
-   observation only. Many watches and phones rotate addresses or stop
-   advertising. An empty list can be normal. Keep using simulation if there
-   is no stable reference. No device configuration changes are needed.
+2. Bring your watch or phone close to the computer, see which signal rises
+   and select that row. Windows and macOS list every device nearby, paired or
+   not, so other people's devices appear too. Linux still lists paired devices
+   with a fixed address only. After you choose, Perto says whether it can
+   follow the device. One whose address rotates can be measured but never
+   armed. Windows recognizes a paired phone even when its address rotates.
+   No device configuration changes are needed.
 3. In **Calibração**, choose **Iniciar guia**. Keep your usual desk position
    for seven readings. Move away during the next 12 seconds. The second
    series starts automatically. Stay within reception for seven more

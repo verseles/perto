@@ -83,6 +83,7 @@ fn consent_preview_and_late_monitor_updates_through_the_real_window() {
             vec![Device {
                 id: 42,
                 name: "Relógio".into(),
+                ..Device::default()
             }],
             Rules::default(),
         ),

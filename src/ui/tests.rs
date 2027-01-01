@@ -258,6 +258,7 @@ fn settings_persist_but_test_decisions_and_identifiers_never_enter_local_activit
         live.selected = Some(Device {
             id: 0xdeadbeef,
             name: "private example".into(),
+            ..Device::default()
         });
         s.accept_snapshot(0, live.clone());
         for level in -55..-45 {

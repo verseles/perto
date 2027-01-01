@@ -6,7 +6,7 @@ radio, change a sign-in setting or call the Windows lock API.
 
 Run this checklist only as the operator of an authorized local test session on
 Windows 10/11 x64. Save your work and verify that you can sign in through
-Windows without Perto. Use a device that is already paired and observable.
+Windows without Perto. Use a watch, phone or tag that is switched on nearby.
 Leave pairing, phone, watch, UAC, disk encryption and authentication policies
 unchanged. Do not use a remote desktop session.
 
@@ -16,16 +16,16 @@ unchanged. Do not use a remote desktop session.
    account names, device addresses, credentials and raw scan data out of
    reports. Launch `perto.exe` without arguments. Even after a previous run
    with live locking enabled, expect **Simulação**.
-2. Open **Configuração → Aparelho → Observar Bluetooth**. Confirm **Somente
+2. Open **Configuração → Aparelho → Procurar meu aparelho**. Confirm **Somente
    leitura**. There must be no lock request. If Windows denies access or
    there is no working LE adapter, expect **Indisponível** and a reason.
    Stop here on failure. Use **Voltar à simulação** to continue safely.
-3. Wait for several packets. The selectable list requires at least three
-   advertisements spanning one second, a paired endpoint and an unambiguous
-   public address. Match the displayed address suffix or full address if two
-   suffixes collide. A name alone is insufficient. If the device uses private or changing addresses, stops
-   advertising or cannot be recognized, leave locking off. An empty list is
-   a valid outcome.
+3. Wait for several packets. The list shows every device heard at least three
+   times, strongest first, paired or not. Bring yours close to the computer
+   and confirm that its level rises. Move it away and confirm that it falls.
+   A name alone is insufficient. Select it and read what Perto says about it.
+   A device whose address rotates must never offer real locking, unless it is
+   paired with this computer.
 4. Select the intended device and choose **Calibrar sinal → Iniciar guia**.
    Keep the device in its usual desk position for 7/7 readings. Move away
    during the 12-second gap and stay within reception for seven more readings.

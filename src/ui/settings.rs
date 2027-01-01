@@ -4,7 +4,7 @@ mod rules;
 
 use super::{icons, state::*, style::*};
 use perto::{
-    monitor::{Command, Mode, Snapshot},
+    monitor::{Command, Fit, Mode, Snapshot},
     preferences::Example,
 };
 use rune::{Color, El, col, el, row};
@@ -101,12 +101,15 @@ fn device(s: &Dashboard, p: Style) -> El {
     if let Some(live) = &s.live {
         return pane.child(observation(live, p).key("observation"));
     }
-    let intro =
-        "Escolha um exemplo para calibrar o sinal e testar as regras sem acessar o Bluetooth.";
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    {
+        pane = pane.child(own_device(s, p));
+    }
+    let intro = "São simulados. Servem para calibrar e testar as regras sem acessar o Bluetooth.";
     pane = pane.child(
         col()
             .gap(5.)
-            .child(p.heading("O que você leva ao sair da mesa?"))
+            .child(p.heading("Ou experimente com um exemplo"))
             .child(copy(intro, 13.5, p.soft).w_full().wrap()),
     );
     for (example, id, shape, detail) in [
@@ -149,35 +152,6 @@ fn device(s: &Dashboard, p: Style) -> El {
     let tip = "No teste, simule a autenticação por senha e depois afaste o aparelho. \
                A tela real permanece como está.";
     pane = pane.child(p.help(tip));
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    let platform = row()
-        .center_y()
-        .gap(10.)
-        .child(
-            copy(
-                if cfg!(windows) {
-                    "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado."
-                } else if cfg!(target_os = "macos") {
-                    "macOS · Autorize o Bluetooth no Perto.app. Somente leitura e calibração."
-                } else {
-                    "Linux · Bluetooth pelo BlueZ. O bloqueio requer logind e GNOME ou KDE."
-                },
-                13.,
-                p.soft,
-            )
-            .grow(1.)
-            .wrap(),
-        )
-        .child(enabled(
-            p.button(
-                "observe",
-                "Observar Bluetooth",
-                Some(&icons::BLUETOOTH),
-                Kind::Secondary,
-                Intent::Observe,
-            ),
-            s.handle.is_some() && s.storage == Storage::Ready,
-        ));
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let platform = {
         let support = "Sem monitor compatível neste sistema. Use a simulação.";
@@ -187,7 +161,11 @@ fn device(s: &Dashboard, p: Style) -> El {
             .child(p.badge("Indisponível", Tone::Amber).self_center())
             .child(copy(support, 13., p.soft).grow(1.).wrap())
     };
-    pane.child(platform).child(footer(
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        pane = pane.child(platform);
+    }
+    pane.child(footer(
         s,
         p,
         "Calibrar sinal",
@@ -195,16 +173,57 @@ fn device(s: &Dashboard, p: Style) -> El {
     ))
 }
 
+/// Start with the user's own device. The examples below never touch the radio.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn own_device(s: &Dashboard, p: Style) -> El {
+    let text = if cfg!(windows) {
+        "O Perto mostra os aparelhos próximos e você escolhe o seu. Nada bloqueia até você ativar."
+    } else if cfg!(target_os = "macos") {
+        "Autorize o Bluetooth no Perto.app e escolha o seu aparelho. Somente leitura e calibração."
+    } else {
+        "Escolha um aparelho pareado pelo BlueZ. O bloqueio requer logind e GNOME ou KDE."
+    };
+    col()
+        .gap(12.)
+        .child(
+            col()
+                .gap(5.)
+                .child(p.heading("O que você leva ao sair da mesa?"))
+                .child(copy(text, 13.5, p.soft).w_full().wrap()),
+        )
+        .child(row().child(enabled(
+            p.button(
+                "observe",
+                "Procurar meu aparelho",
+                Some(&icons::BLUETOOTH),
+                Kind::Primary,
+                Intent::Observe,
+            ),
+            s.handle.is_some() && s.storage == Storage::Ready,
+        )))
+}
+
+fn fit(live: &Snapshot) -> Option<&'static str> {
+    Some(match live.fit? {
+        Fit::Checking => "Conferindo o sinal deste aparelho…",
+        Fit::Good if cfg!(target_os = "macos") => "O sinal deste aparelho serve para calibrar.",
+        Fit::Good => "Este aparelho serve. Calibre o sinal na mesa e fora dela para poder ativar.",
+        Fit::Rotating => {
+            "Este aparelho troca de endereço de tempos em tempos e o Perto o perderia de vista. Você pode medir o sinal, mas não ativar o bloqueio. Escolha outro, se puder."
+        }
+    })
+}
+
 fn observation(live: &Snapshot, p: Style) -> El {
-    let (heading, discovery) = if cfg!(target_os = "macos") {
+    let (heading, discovery) = if cfg!(target_os = "linux") {
         (
-            "Aparelhos próximos",
-            "O macOS identifica anúncios repetidos pelo identificador local do aparelho. O número vale só para esta observação. O nome não comprova identidade.",
+            "Aparelhos pareados",
+            "Aproxime o seu aparelho do computador, veja qual sinal sobe e escolha-o. Só aparecem aparelhos pareados com endereço fixo.",
         )
     } else {
         (
-            "Aparelhos pareados",
-            "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. Endereços privados rotativos não são aceitos. O nome não comprova identidade.",
+            "Aparelhos próximos",
+            "Aproxime o seu relógio ou celular do computador, veja qual sinal sobe e escolha-o. Aparelhos de outras pessoas também aparecem.",
         )
     };
     let mut list = col()
@@ -218,7 +237,7 @@ fn observation(live: &Snapshot, p: Style) -> El {
     if live.devices.is_empty() && live.selected.is_none() && live.mode == Mode::Reading {
         list = list.child(
             copy(
-                "Sem aparelho compatível por enquanto. Continue na simulação se nenhum aparecer.",
+                "Nenhum aparelho por enquanto. Confira se o Bluetooth dele está ligado.",
                 13.,
                 p.soft,
             )
@@ -226,6 +245,9 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .w_full()
             .wrap(),
         );
+    }
+    if let Some(text) = fit(live) {
+        list = list.child(p.help(text).key("fit").role("status"));
     }
     // Keep a separate non-truncating identifier, even for long or right-to-left names.
     let mut seen = HashSet::new();
@@ -237,41 +259,47 @@ fn observation(live: &Snapshot, p: Style) -> El {
         }
     }
     for device in &live.devices {
-        let selected = live.selected.as_ref() == Some(device);
+        let selected = live.selected.as_ref().is_some_and(|d| d.id == device.id);
         let suffix = device.id & 0xff_ffff;
         let reference = if cfg!(target_os = "macos") {
             format!("nº {}", device.id)
         } else if ambiguous.contains(&suffix) {
-            format!("{:012X}", device.id)
+            format!("{:012X}", device.id & 0xffff_ffff_ffff)
         } else {
             format!("{suffix:06X}")
         };
         let name = format!("{} · {reference}", device.name);
-        list = list.child(
-            enabled(
-                control(
-                    row(),
-                    &format!("ble-{}", device.id),
-                    &name,
-                    Intent::Live(Command::Select(device.id)),
-                ),
-                live.phase != perto::policy::Phase::Pending,
-            )
-            .role("radio")
-            .checked(selected)
-            .h(60.)
-            .center_y()
-            .px(14.)
-            .gap(12.)
-            .radius(12.)
-            .fill(if selected { p.hero } else { p.raised })
-            .border(1., if selected { p.accent } else { p.line })
-            .hover_border(p.accent)
-            .child(glyph(&icons::BLUETOOTH, 18., p.accent))
-            .child(label_text(&device.name, 14., p.ink).grow(1.).truncate())
-            .child(label_text(&reference, 13., p.soft).key(format!("reference-{}", device.id)))
-            .child(radio(p, selected)),
-        );
+        let mut line = enabled(
+            control(
+                row(),
+                &format!("ble-{}", device.id),
+                &name,
+                Intent::Live(Command::Select(device.id)),
+            ),
+            live.phase != perto::policy::Phase::Pending,
+        )
+        .role("radio")
+        .checked(selected)
+        .h(60.)
+        .center_y()
+        .px(14.)
+        .gap(12.)
+        .radius(12.)
+        .fill(if selected { p.hero } else { p.raised })
+        .border(1., if selected { p.accent } else { p.line })
+        .hover_border(p.accent)
+        .child(glyph(&icons::BLUETOOTH, 18., p.accent))
+        .child(label_text(&device.name, 14., p.ink).grow(1.).truncate());
+        if device.paired {
+            line = line.child(label_text("Pareado", 13., p.soft));
+        }
+        line =
+            line.child(label_text(&reference, 13., p.soft).key(format!("reference-{}", device.id)));
+        if let Some(level) = live.levels.get(&device.id) {
+            line = line
+                .child(label_text(&dbm(*level), 13., p.ink).key(format!("level-{}", device.id)));
+        }
+        list = list.child(line.child(radio(p, selected)));
     }
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(calibration::consent(live, p).key("device-consent"));

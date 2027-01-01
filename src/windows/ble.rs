@@ -1,4 +1,5 @@
-//! Passive LE observation only. No pairing, address resolution, writes or GATT connection.
+//! LE observation only. No pairing, writes or GATT connection. The active scan asks
+//! nearby devices for the name they advertise, so the user can find their own.
 use crate::{
     clock::{BootClock, Clock},
     monitor::{Device, Source},
@@ -39,6 +40,17 @@ use windows_collections::IIterable;
 
 const ADDRESS: &str = "System.Devices.Aep.DeviceAddress";
 const PAIRED: &str = "System.Devices.Aep.IsPaired";
+const ADDRESS_TYPE: &str = "System.Devices.Aep.Bluetooth.Le.AddressType";
+
+/// Public and random addresses are separate spaces. Keep them apart in one number.
+const RANDOM: u64 = 1 << 48;
+/// Bound memory even in the presence of rotating addresses.
+const CAPACITY: usize = 512;
+
+/// The two top bits of a random address tell a fixed one from one that rotates.
+fn rotating(id: u64) -> bool {
+    id & RANDOM != 0 && (id >> 46) & 0b11 != 0b11
+}
 
 fn read_error(err: Error) -> Failure {
     if err.code().0 as u32 == 0x8007_0005 {
@@ -50,14 +62,25 @@ fn read_error(err: Error) -> Failure {
 
 type Catalog = BTreeMap<String, Device>;
 
-fn endpoint_address(info: &DeviceInformation) -> Option<u64> {
-    let address = info
-        .Properties()
-        .and_then(|p| p.Lookup(&ADDRESS.into()))
+fn property(info: &DeviceInformation, key: &str) -> Option<IPropertyValue> {
+    info.Properties()
+        .and_then(|p| p.Lookup(&key.into()))
         .and_then(|v| v.cast::<IPropertyValue>())
-        .and_then(|v| v.GetString())
-        .ok()?;
-    parse_address(&address.to_string_lossy())
+        .ok()
+}
+
+fn integer(value: &IPropertyValue) -> Option<i32> {
+    value
+        .GetInt32()
+        .or_else(|_| value.GetUInt8().map(i32::from))
+        .ok()
+        .or_else(|| value.GetUInt32().ok().and_then(|v| v.try_into().ok()))
+}
+
+fn endpoint_id(info: &DeviceInformation) -> Option<u64> {
+    let address = property(info, ADDRESS)?.GetString().ok()?;
+    let random = property(info, ADDRESS_TYPE).and_then(|v| integer(&v)) == Some(1);
+    Some(parse_address(&address.to_string_lossy())? | if random { RANDOM } else { 0 })
 }
 
 fn conflicting_endpoint(catalog: &Catalog, id: &str, current: Option<u64>) -> bool {
@@ -85,12 +108,18 @@ fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Fa
         {
             continue;
         }
-        let Some(address) = endpoint_address(&info) else {
+        let Some(address) = endpoint_id(&info) else {
             continue;
         };
         let label = info.Name().map_err(read_error)?.to_string_lossy();
         let id = info.Id().map_err(read_error)?.to_string_lossy();
-        catalog.insert(id, Device::from_label(address, &label));
+        catalog.insert(
+            id,
+            Device {
+                paired: true,
+                ..Device::from_label(address, &label)
+            },
+        );
     }
     // Do not offer ambiguous mappings even when two endpoints share a friendly name.
     let mut counts = BTreeMap::new();
@@ -101,7 +130,14 @@ fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Fa
     Ok(catalog)
 }
 
-type Incoming = Result<Reading, Failure>;
+struct Heard {
+    reading: Reading,
+    id: u64,
+    label: String,
+    named: bool,
+}
+
+type Incoming = Result<Heard, Failure>;
 
 #[derive(Clone)]
 struct Queue {
@@ -117,21 +153,54 @@ impl Queue {
     }
 }
 
+fn maker(company: u16) -> Option<&'static str> {
+    Some(match company {
+        0x0006 => "Aparelho Microsoft",
+        0x004c => "Aparelho Apple",
+        0x0075 => "Aparelho Samsung",
+        0x0087 => "Aparelho Garmin",
+        0x00e0 => "Aparelho Google",
+        0x027d => "Aparelho Huawei",
+        0x038f => "Aparelho Xiaomi",
+        _ => return None,
+    })
+}
+
+/// The advertised name, or the maker while the device has not said its name.
+fn label(packet: &Packet) -> ::windows::core::Result<(String, bool)> {
+    let data = packet.Advertisement()?;
+    let name = data.LocalName()?.to_string_lossy();
+    if !name.trim().is_empty() {
+        return Ok((name, true));
+    }
+    let makers = data.ManufacturerData()?;
+    for index in 0..makers.Size()? {
+        if let Some(text) = maker(makers.GetAt(index)?.CompanyId()?) {
+            return Ok((text.into(), false));
+        }
+    }
+    Ok((String::new(), false))
+}
+
 /// A wall timestamp only dates the packet. All deadlines use boot time, including sleep.
-fn received(packet: &Packet, catalog: &Catalog) -> Result<Option<Reading>, Failure> {
-    if packet.BluetoothAddressType().map_err(read_error)? != BluetoothAddressType::Public {
-        return Ok(None);
-    }
+fn received(packet: &Packet) -> Result<Option<Heard>, Failure> {
+    let space = match packet.BluetoothAddressType().map_err(read_error)? {
+        BluetoothAddressType::Public => 0,
+        BluetoothAddressType::Random => RANDOM,
+        _ => return Ok(None),
+    };
     let address = packet.BluetoothAddress().map_err(read_error)?;
-    if !catalog.values().any(|d| d.id == address) {
+    if address == 0 || address >= RANDOM {
         return Ok(None);
     }
+    let id = address | space;
     let dbm = packet.RawSignalStrengthInDBm().map_err(read_error)?;
     if dbm == RSSI_UNAVAILABLE {
         return Ok(None);
     }
     if !(-127..=20).contains(&dbm) {
-        return Err(Failure::Read);
+        // Any neighbor can send this. It says nothing about the radio.
+        return Ok(None);
     }
     let ticks = packet.Timestamp().map_err(read_error)?.UniversalTime;
     const UNIX_TICKS: i64 = 116_444_736_000_000_000;
@@ -151,10 +220,16 @@ fn received(packet: &Packet, catalog: &Catalog) -> Result<Option<Reading>, Failu
         return Ok(None);
     }
     let at = BootClock.now().checked_sub(age).ok_or(Failure::Read)?;
-    Ok(Some(Reading {
-        device: Reference::Native(address),
-        at,
-        dbm,
+    let (label, named) = label(packet).unwrap_or_default();
+    Ok(Some(Heard {
+        reading: Reading {
+            device: Reference::Native(id),
+            at,
+            dbm,
+        },
+        id,
+        label,
+        named,
     }))
 }
 
@@ -179,7 +254,7 @@ fn identity_changed(
             .Lookup(&ADDRESS.into())?
             .cast::<IPropertyValue>()?
             .GetString()?;
-        return Ok(parse_address(&address.to_string_lossy()) != Some(device.id));
+        return Ok(parse_address(&address.to_string_lossy()) != Some(device.id & (RANDOM - 1)));
     }
     Ok(false)
 }
@@ -196,6 +271,12 @@ pub(super) struct Bluetooth {
     updated: i64,
     added: i64,
     last_poll: Duration,
+    /// Every address seen, and whether its current label is the device's own name.
+    /// A paired device keeps the name Windows shows, so it has none here. Windows
+    /// also resolves its rotating address: packets arrive with the paired one.
+    known: BTreeMap<u64, Option<(String, bool)>>,
+    found: Vec<Device>,
+    renamed: Vec<Device>,
 }
 
 impl Bluetooth {
@@ -221,10 +302,13 @@ impl Bluetooth {
         }
         let selector =
             BluetoothLEDevice::GetDeviceSelectorFromPairingState(true).map_err(read_error)?;
-        let props: IIterable<HSTRING> = vec![HSTRING::from(ADDRESS), HSTRING::from(PAIRED)].into();
+        let props: IIterable<HSTRING> = [ADDRESS, PAIRED, ADDRESS_TYPE]
+            .map(HSTRING::from)
+            .to_vec()
+            .into();
         let catalog = Arc::new(catalog(&selector, &props)?);
-        let devices = catalog.values().cloned().collect();
-        let (tx, rx) = mpsc::sync_channel(256);
+        let devices: Vec<Device> = catalog.values().cloned().collect();
+        let (tx, rx) = mpsc::sync_channel(4096);
         let overflow = Arc::new(AtomicBool::new(false));
         let queue = Queue {
             tx,
@@ -232,18 +316,14 @@ impl Bluetooth {
         };
         let watcher = Watcher::new().map_err(read_error)?;
         watcher
-            .SetScanningMode(BluetoothLEScanningMode::Passive)
+            .SetScanningMode(BluetoothLEScanningMode::Active)
             .map_err(read_error)?;
         let packets = queue.clone();
-        let known = catalog.clone();
         let received = watcher
             .Received(&TypedEventHandler::<Watcher, Packet>::new(
                 move |_, args| {
-                    if let Some(result) = args
-                        .ok()
-                        .map_err(read_error)
-                        .and_then(|p| received(p, &known))
-                        .transpose()
+                    if let Some(result) =
+                        args.ok().map_err(read_error).and_then(received).transpose()
                     {
                         packets.send(result);
                     }
@@ -322,7 +402,7 @@ impl Bluetooth {
                 move |_, args| {
                     let conflict = args.ok().and_then(|info| {
                         let id = info.Id()?.to_string_lossy();
-                        Ok(conflicting_endpoint(&catalog, &id, endpoint_address(info)))
+                        Ok(conflicting_endpoint(&catalog, &id, endpoint_id(info)))
                     });
                     if conflict.unwrap_or(true) {
                         queue.send(Err(Failure::Identity));
@@ -343,10 +423,40 @@ impl Bluetooth {
             updated,
             added,
             last_poll: BootClock.now(),
+            known: devices.iter().map(|d| (d.id, None)).collect(),
+            found: Vec::new(),
+            renamed: Vec::new(),
         };
         ble.endpoints.Start().map_err(read_error)?;
         ble.watcher.Start().map_err(read_error)?;
         Ok((ble, devices))
+    }
+
+    fn sort(&mut self, heard: Heard) -> Option<Reading> {
+        let Heard {
+            reading,
+            id,
+            label,
+            named,
+        } = heard;
+        let device = || Device {
+            rotating: rotating(id),
+            ..Device::from_label(id, &label)
+        };
+        let full = self.known.len() >= CAPACITY;
+        match self.known.get_mut(&id) {
+            None if full => return None,
+            None => {
+                self.found.push(device());
+                self.known.insert(id, Some((label, named)));
+            }
+            Some(Some((old, own))) if !label.is_empty() && *old != label && (named || !*own) => {
+                self.renamed.push(device());
+                (*old, *own) = (label, named);
+            }
+            Some(_) => {}
+        }
+        Some(reading)
     }
 }
 
@@ -361,7 +471,8 @@ impl Source for Bluetooth {
         if self.overflow.load(Ordering::Acquire) {
             return Err(Failure::Read);
         }
-        let mut samples = self.rx.try_iter().collect::<Result<Vec<_>, _>>()?;
+        let heard = self.rx.try_iter().collect::<Result<Vec<_>, _>>()?;
+        let mut samples: Vec<_> = heard.into_iter().filter_map(|h| self.sort(h)).collect();
         if self.radio.State().map_err(read_error)? != RadioState::On {
             return Err(Failure::Radio);
         }
@@ -375,6 +486,14 @@ impl Source for Bluetooth {
         }
         samples.sort_by_key(|sample| sample.at);
         Ok(samples)
+    }
+
+    fn take_discoveries(&mut self) -> Vec<Device> {
+        std::mem::take(&mut self.found)
+    }
+
+    fn take_names(&mut self) -> Vec<Device> {
+        std::mem::take(&mut self.renamed)
     }
 }
 
@@ -401,6 +520,7 @@ mod tests {
             Device {
                 id: 42,
                 name: "Watch".into(),
+                ..Device::default()
             },
         )]);
         assert!(!conflicting_endpoint(&catalog, "a", Some(42)));
@@ -408,5 +528,13 @@ mod tests {
         assert!(conflicting_endpoint(&catalog, "b", Some(42)));
         assert!(conflicting_endpoint(&catalog, "a", None));
         assert!(conflicting_endpoint(&catalog, "a", Some(43)));
+    }
+
+    #[test]
+    fn only_a_resolvable_or_private_random_address_rotates() {
+        assert!(!rotating(0x4abb_ccdd_eeff));
+        assert!(!rotating(RANDOM | 0xc0bb_ccdd_eeff));
+        assert!(rotating(RANDOM | 0x4abb_ccdd_eeff));
+        assert!(rotating(RANDOM | 0x0abb_ccdd_eeff));
     }
 }

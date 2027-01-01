@@ -29,7 +29,7 @@ simulated. An existing live monitor continues independently of this test.
 
 ## Observe before opting in
 
-Only start **Observar Bluetooth** if you want to use the radio. No companion
+Only start **Procurar meu aparelho** if you want to use the radio. No companion
 app, pairing change or device setup is required. Some phones and watches
 cannot provide a stable signal. The name alone is insufficient. Select a
 recognized device, open **Calibração** and choose **Iniciar guia**. Wait for

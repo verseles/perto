@@ -81,7 +81,7 @@ computer, watch or phone, desktop and power profile. Keep hardware notes
 private. Use the same time window and environment for comparisons.
 
 1. Launch normally. Confirm **Simulação**. Use **Configuração → Aparelho →
-   Observar Bluetooth**. Allow access only if you intend to observe.
+   Procurar meu aparelho**. Allow access only if you intend to observe.
    Check the read-only state. A permission failure, no working adapter or
    an unrecognized endpoint is an outcome worth recording.
 2. Repeat discovery with the same device across visits, including with its

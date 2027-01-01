@@ -32,9 +32,13 @@ before another request.
 
 The [Windows implementation](../src/windows) uses
 [DeviceInformation](https://learn.microsoft.com/uwp/api/windows.devices.enumeration.deviceinformation)
-and a passive
+and an active
 [BluetoothLEAdvertisementWatcher](https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.advertisement.bluetoothleadvertisementwatcher).
-Only public addresses that uniquely match already paired endpoints qualify.
+The scan asks nearby devices for the name they advertise and lists all of
+them. A public or static random address identifies a device for the whole
+observation. Resolvable and private random addresses rotate, so those
+devices can be measured but not armed. Windows resolves the rotating address
+of a paired device, so its packets arrive with the address of the pairing.
 The device watcher, radio state and bounded event queue guard against
 stale identity and reader faults. Addresses can still be spoofed.
 

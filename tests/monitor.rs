@@ -1,6 +1,6 @@
 use perto::{
     clock::Clock,
-    monitor::{Command, Device, Mode, Monitor, Notice, Source},
+    monitor::{Command, Device, Fit, Mode, Monitor, Notice, Source},
     policy::Phase,
     preferences::Example,
     rules::Rules,
@@ -69,6 +69,10 @@ impl Rig {
     }
 
     fn with_limit(restriction: Option<Limitation>) -> Self {
+        Self::build(restriction, false)
+    }
+
+    fn build(restriction: Option<Limitation>, rotating: bool) -> Self {
         let radio = Radio::default();
         let clock = FakeClock::default();
         let session = SessionSpy {
@@ -80,6 +84,8 @@ impl Rig {
             .map(|id| Device {
                 id,
                 name: "Same name".into(),
+                rotating,
+                ..Device::default()
             })
             .collect();
         let monitor = Monitor::new(
@@ -227,11 +233,47 @@ fn selecting_a_row_that_just_went_quiet_keeps_the_current_observation() {
     let mut rig = Rig::armed();
     rig.send(2, -48, 4);
     let selected = rig.monitor.status().selected.clone();
-    rig.clock.0.set(rig.clock.now() + Duration::from_secs(3));
+    rig.clock.0.set(rig.clock.now() + Duration::from_secs(30));
     rig.monitor.command(Command::Select(2));
     assert_eq!(rig.monitor.status().selected, selected);
     assert_eq!(rig.monitor.status().mode, Mode::Armed);
     assert_eq!(rig.session.requests.get(), 0);
+}
+
+#[test]
+fn a_device_with_a_rotating_address_can_be_chosen_and_measured_but_never_armed() {
+    let mut rig = Rig::build(None, true);
+    rig.calibrate(-80);
+    let status = rig.monitor.status();
+    assert_eq!(status.fit, Some(Fit::Rotating));
+    assert!(status.calibration.complete() && !status.ready);
+    rig.monitor.command(Command::Arm);
+    assert_eq!(rig.monitor.status().mode, Mode::Reading);
+}
+
+#[test]
+fn the_list_shows_live_levels_with_the_closest_device_first() {
+    let mut rig = Rig::new();
+    let order =
+        |rig: &Rig| -> Vec<u64> { rig.monitor.status().devices.iter().map(|d| d.id).collect() };
+    for _ in 0..4 {
+        rig.send(1, -80, 1);
+        rig.send(2, -50, 1);
+    }
+    assert_eq!(order(&rig), [2, 1]);
+    assert_eq!(rig.monitor.status().levels[&1], -80);
+    assert!(rig.monitor.status().fit.is_none());
+    for _ in 0..8 {
+        rig.send(1, -40, 1);
+        rig.send(2, -50, 1);
+    }
+    assert_eq!(order(&rig), [1, 2]);
+    assert!(rig.monitor.status().levels[&1] > -45);
+    // A slow advertiser stays on the list, and a device that left does not.
+    rig.tick(20);
+    assert_eq!(order(&rig).len(), 2);
+    rig.tick(20);
+    assert!(order(&rig).is_empty());
 }
 
 #[test]
