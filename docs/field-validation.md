@@ -12,7 +12,8 @@ target.
 | Apple Silicon | Native build, extracted bundle, privacy key, synthetic CoreBluetooth packet mapping and observation-only gate | App permission flow, actual CoreBluetooth reception and identity stability. No real lock path. |
 | Linux x64 X11 | Extracted GUI on Xvfb. Private tray host, alerts, autostart file, synthetic BlueZ and missing-session fallback | Physical BlueZ plus GNOME and KDE sessions with logind |
 | Linux x64 Wayland | Extracted GUI on GNOME Shell 48.7 and KWin 6.3.6 with virtual monitors. Frame and tray quit observed on each. | Physical BlueZ, logind and a complete desktop login on each compositor |
-| Linux session protocol | Private D-Bus peers exercise both desktop interfaces, ownership, refusal, state disagreement and confirmation | A real lock and sign-in on each desktop and display protocol |
+| Linux session protocol | Private D-Bus peers exercise both desktop interfaces, ownership, refusal, state disagreement and confirmation | A real lock and sign-in on KDE and on X11 |
+| GNOME on Wayland | Real GDM, logind and GNOME Shell in a disposable container. The worker locked the session, saw both confirmations and the unlock. | Physical BlueZ, a graphics card and a typed sign-in |
 
 The private Wayland probe read `GetActive` from KWin at both
 `/org/freedesktop/ScreenSaver` and `/ScreenSaver`. Both returned false.
@@ -36,7 +37,20 @@ separately (`--gnome-proxy PATH`).
 /usr/bin/python3 scripts/wayland_desktop.py gnome
 ```
 
-The harness extracts into a temporary home, launches its own display and
+The GNOME lock test needs rootless Podman on an Ubuntu host. It builds an
+image with a complete GNOME login and runs the [probe](../examples/lock_probe.rs)
+there. The probe refuses to start outside a container.
+
+```sh
+cargo build --locked --example lock_probe
+python3 scripts/gnome_session.py
+```
+
+It covers an app started by GNOME, a screen that is blank but not locked and
+a shell that answers late. `loginctl` opens the session again. The radio is
+synthetic and nobody types a password.
+
+The X11 and Wayland harness extracts into a temporary home, launches its own display and
 directs both D-Bus clients to a private daemon with no service activation.
 The X11 test drives the package through its real controls and tray menu.
 No hardware is discovered. The only supplied advertiser is a test peer.

@@ -1,0 +1,7 @@
+[Unit]
+Description=Synthetic BlueZ peer
+After=dbus.service
+[Service]
+ExecStart=/usr/bin/python3 /scripts/gnome/radio.py
+[Install]
+WantedBy=multi-user.target

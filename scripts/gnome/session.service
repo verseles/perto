@@ -1,0 +1,11 @@
+[Unit]
+Description=Local GNOME session of the test account
+After=gdm.service systemd-logind.service
+[Service]
+User=tester
+PAMName=login
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user
+Environment=XDG_SESSION_DESKTOP=gnome XDG_CURRENT_DESKTOP=GNOME
+ExecStart=/usr/bin/gnome-session
+[Install]
+WantedBy=multi-user.target
