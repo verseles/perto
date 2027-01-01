@@ -79,7 +79,7 @@ impl Source for CoreBluetooth {
             -2 => Err(Failure::Radio),
             n if n >= 0 && n as usize <= self.packets.len() => self.packets[..n as usize]
                 .iter()
-                .map(|packet| self.catalog.reading(packet))
+                .filter_map(|packet| self.catalog.reading(packet).transpose())
                 .collect(),
             _ => Err(Failure::Read),
         }
