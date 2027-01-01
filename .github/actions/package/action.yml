@@ -8,6 +8,11 @@ runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup
+    # Quality covers Linux. The other adapters only compile on their own system.
+    - name: Lint the native adapter
+      if: runner.os != 'Linux'
+      shell: bash
+      run: cargo clippy --locked --workspace --all-targets -- -D warnings
     - name: Test policy, adapters, storage and UI
       shell: bash
       run: cargo test --locked --workspace

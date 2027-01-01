@@ -3,7 +3,7 @@ use crate::{
     clock::{BootClock, Clock},
     monitor::{Device, Source},
     session::Failure,
-    signal::{FRESH, Reading, Reference},
+    signal::{FRESH, RSSI_UNAVAILABLE, Reading, Reference},
 };
 use ::windows::{
     Devices::{
@@ -163,6 +163,9 @@ fn received(packet: &Packet, catalog: &Catalog) -> Result<Option<Reading>, Failu
         return Ok(None);
     }
     let dbm = packet.RawSignalStrengthInDBm().map_err(read_error)?;
+    if dbm == RSSI_UNAVAILABLE {
+        return Ok(None);
+    }
     if !(-127..=20).contains(&dbm) {
         return Err(Failure::Read);
     }

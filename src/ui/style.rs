@@ -27,6 +27,10 @@ pub(super) struct Style {
     pub mint: Color,
     pub amber: Color,
     pub honey: Color,
+    /// Fill behind the active tab, always lifted above `low`.
+    pub tab: Color,
+    /// Track of a switch that is off. It must never outshine one that is on.
+    pub off: Color,
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +78,8 @@ impl Style {
             mint: c(0xdcf7ed, 0x123e39),
             amber: c(0x925110, 0xfac270),
             honey: c(0xfff4dd, 0x372d21),
+            tab: c(0xffffff, 0x353b52),
+            off: c(0x7c859a, 0x6b748c),
         }
     }
 
@@ -114,21 +120,25 @@ impl Style {
             .border(1., border)
             .hover(hover)
             .press(self.wave.alpha(0.28));
-        if let Some(shape) = shape {
-            item = item.child(glyph(
-                shape,
-                16.,
-                if matches!(kind, Kind::Secondary) {
-                    self.accent
-                } else {
-                    color
-                },
-            ));
-        }
         if matches!(kind, Kind::Primary) {
             item = item.shadow(2., 5., self.fill.alpha(0.16));
         }
-        item.child(label_text(label, 13., color).a11y_hidden())
+        let text = label_text(label, 13., color).a11y_hidden();
+        let Some(shape) = shape else {
+            return item.child(text);
+        };
+        let tint = if matches!(kind, Kind::Secondary) {
+            self.accent
+        } else {
+            color
+        };
+        let mark = glyph(shape, 16., tint);
+        // A chevron points at where the action leads, so it follows the text.
+        if std::ptr::eq(shape, &icons::NEXT) {
+            item.child(text).child(mark)
+        } else {
+            item.child(mark).child(text)
+        }
     }
 
     pub fn badge(self, name: &str, tone: Tone) -> El {
@@ -196,7 +206,7 @@ impl Style {
             .child(
                 el().size(39., 22.)
                     .radius(11.)
-                    .fill(if on { self.fill } else { self.soft })
+                    .fill(if on { self.fill } else { self.off })
                     .child(
                         el().size(16., 16.)
                             .absolute(if on { 20. } else { 3. }, 3.)
@@ -210,6 +220,13 @@ impl Style {
 
 pub(super) fn glyph(shape: &'static Icon, size: f32, color: Color) -> El {
     icon(shape, size).color(color).a11y_hidden()
+}
+
+/// A control that cannot act must also look inactive.
+pub(super) fn enabled(element: El, enabled: bool) -> El {
+    element
+        .disabled(!enabled)
+        .opacity(if enabled { 1. } else { 0.55 })
 }
 
 pub(super) fn control(element: El, id: &str, label: &str, action: Intent) -> El {

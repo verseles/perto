@@ -211,6 +211,18 @@ fn pause_device_change_and_restart_disarm_or_cancel_counts() {
 }
 
 #[test]
+fn selecting_a_row_that_just_went_quiet_keeps_the_current_observation() {
+    let mut rig = Rig::armed();
+    rig.send(2, -48, 4);
+    let selected = rig.monitor.status().selected.clone();
+    rig.clock.0.set(rig.clock.now() + Duration::from_secs(3));
+    rig.monitor.command(Command::Select(2));
+    assert_eq!(rig.monitor.status().selected, selected);
+    assert_eq!(rig.monitor.status().mode, Mode::Armed);
+    assert_eq!(rig.session.requests.get(), 0);
+}
+
+#[test]
 fn changing_a_device_never_resumes_a_paused_observation() {
     let mut rig = Rig::armed();
     rig.monitor.command(Command::Pause(true));
