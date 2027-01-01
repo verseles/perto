@@ -235,6 +235,15 @@ fn selecting_a_row_that_just_went_quiet_keeps_the_current_observation() {
 }
 
 #[test]
+fn selecting_the_current_device_again_keeps_it_armed_and_calibrated() {
+    let mut rig = Rig::armed();
+    let before = rig.monitor.status().clone();
+    rig.monitor.command(Command::Select(1));
+    assert_eq!(rig.monitor.status(), &before);
+    assert_eq!(rig.monitor.status().mode, Mode::Armed);
+}
+
+#[test]
 fn changing_a_device_never_resumes_a_paused_observation() {
     let mut rig = Rig::armed();
     rig.monitor.command(Command::Pause(true));
