@@ -5,37 +5,41 @@ or phone away from your desk, advance time and see why the session would lock
 or reopen. Perto is a native Rust and [Rune](https://github.com/anomalyco/rune)
 desktop app with a Brazilian Portuguese interface.
 
-**v0.1 preview** starts in simulation on every launch. Windows users with
-compatible hardware may opt into real local locking. **Perto cannot unlock
-your computer.** Always keep your normal operating system sign-in and
-recovery methods available.
+**v0.2 preview** starts in simulation every time. Observe a compatible
+Bluetooth LE device, calibrate its signal and review predicted decisions
+before considering real locking. **Perto cannot unlock your computer.**
+Always keep your operating system's sign-in and recovery methods available.
 
 ![Native Rune home screen with a simulated watch and recent activity](docs/screenshots/inicio.png)
 
 ## Supported desktops
 
-| Platform | Simulation, preferences and rules | Live BLE observation and locking | Portable demo |
-| --- | --- | --- | --- |
-| Windows x64 | Yes | Experimental, explicit opt-in, local console only | ZIP with `perto.exe` |
-| macOS Apple Silicon | Yes | Unavailable | ZIP with `Perto.app` |
-| Linux x64 | Yes | Unavailable | `tar.gz` with `perto` |
+Every package includes the virtual clock, four simulated return modes,
+preferences and a guided calibration. Live features are experimental.
 
-All four return modes are simulations. A physical Windows adapter, a
-compatible advertiser and actual session notifications still need
-[manual validation](docs/windows-validation.md). Automated tests use fakes
-and never lock the host. There is no companion app, background service,
-login provider or privileged installation.
+| Platform | Read-only BLE | Optional real lock | Portable demo |
+| --- | --- | --- | --- |
+| Windows x64 | Repeated advertisements from paired public addresses | Local console with WTS confirmation | ZIP with `perto.exe` |
+| macOS Apple Silicon | CoreBluetooth in the app bundle, with permission | Unavailable. Observation and predictions only | ZIP with `Perto.app` |
+| Linux x64 | BlueZ with a powered adapter and paired public address | Verified local GNOME or KDE session on Wayland or X11, with logind and the desktop locker | `tar.gz` with `perto` |
+
+See the [platform checks and limitations](docs/native-integration.md).
+[Physical devices and real locks](docs/field-validation.md) still need
+operator validation. Automated tests use isolated inputs and never lock
+the host. No companion app, privileged service or login provider is required.
+The [original Windows MVP](https://github.com/verseles/perto/pull/1) and
+[phase 2](https://github.com/verseles/perto/pull/2) can be reviewed separately.
 
 ## Run a demo
 
 Download the matching `package-…` artifact from a successful [Tests
 run](https://github.com/verseles/perto/actions/workflows/tests.yml) or
-[check this PR](https://github.com/verseles/perto/pull/1/checks). Extract
+[check this PR](https://github.com/verseles/perto/pull/2/checks). Extract
 the outer Actions ZIP first. It contains the portable archive and its
 `.sha256` file. Compare that digest with the archive before extracting.
-For Windows use `Get-FileHash -Algorithm SHA256 .\perto-v0.1.0-windows-x86_64.zip`.
-For macOS use `shasum -a 256 -c perto-v0.1.0-macos-aarch64.zip.sha256`.
-For Linux use `sha256sum -c perto-v0.1.0-linux-x86_64.tar.gz.sha256`.
+For Windows use `Get-FileHash -Algorithm SHA256 .\perto-v0.2.0-windows-x86_64.zip`.
+For macOS use `shasum -a 256 -c perto-v0.2.0-macos-aarch64.zip.sha256`.
+For Linux use `sha256sum -c perto-v0.2.0-linux-x86_64.tar.gz.sha256`.
 
 Open the extracted executable or app bundle. On Linux, run `./perto` in a
 graphical session. The Linux build targets Ubuntu 24.04 x64 with X11 or
@@ -45,7 +49,8 @@ build from source.
 
 1. On **Primeiro uso**, select **Meu relógio** or **Meu celular**. Start
    with **Testar regras** for the default thresholds. **Calibrar sinal**
-   optionally simulates new measurements at and away from the desk.
+   opens the optional guide. Choose **Iniciar guia**, **Simular saída**
+   and **Simular volta** to rehearse both measurements.
 2. In **Teste**, choose **Simular autenticação por senha** to start a new
    simulated session. There is no password field. Choose **Afastar aparelho**
    and advance by the displayed countdown. The virtual clock advances only
@@ -91,34 +96,43 @@ device, RSSI, monitoring switch, rules and recent activity.
   stops live operation. Pause cancels countdowns. A manual login away from
   the device needs a new desk visit before another departure can lock.
 
-## Windows observation and calibration
+## Live observation and calibration
 
-Start with **Configuração → Aparelho → Observar Bluetooth** on a local
-Windows 10/11 x64 desktop. **Somente leitura** previews decisions. The
-passive Windows LE watcher accepts only repeatedly observed public addresses
-that uniquely match existing paired endpoints. Advertising names are labels.
-Many watches and phones rotate private addresses or stop advertising while
-connected. An empty list can be normal. Use simulation if there is no stable
-reference. No change to a device is required.
+1. Start **Configuração → Aparelho → Observar Bluetooth** in a local
+   graphical session. **Somente leitura** previews decisions. On macOS
+   launch `Perto.app` and approve Bluetooth access only if you want it.
+   On Linux a missing local session or locker can restrict observation
+   to predictions. An unavailable radio or permission failure shows a reason.
+2. Select a device you can recognize. The list needs at least three packets
+   spanning one second. A name alone is insufficient. On Windows and Linux
+   check the public address suffix. A macOS number lasts for the current
+   observation only. Many watches and phones rotate addresses or stop
+   advertising. An empty list can be normal. Keep using simulation if there
+   is no stable reference. No device configuration changes are needed.
+3. In **Calibração**, choose **Iniciar guia**. Keep your usual desk position
+   for seven readings. Move away during the next 12 seconds. The second
+   series starts automatically. Stay within reception for seven more
+   readings, then return to the desk until presence is confirmed. You can
+   also measure each position separately. A session change, pause, 15
+   seconds without an initial reading or a three-second gap interrupts
+   capture. Repeat any incomplete series. Poorly separated ranges or
+   incompatible thresholds prevent arming.
+4. Before arming, test both directions and an interrupted departure in
+   observation. Check the countdown and last predicted lock in **Início**.
+   Read the [field procedure](docs/field-validation.md) and the
+   [Windows checklist](docs/windows-validation.md) where applicable.
+5. Only if you want this computer to lock, read the warning and choose
+   **Ativar bloqueio real** after stable presence. Windows uses
+   [LockWorkStation](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-lockworkstation).
+   Linux requests the desktop locker and checks both it and logind. A
+   successful request still needs system confirmation within five seconds.
+   Failures stop the monitor. Sign back in through your operating system.
 
-1. Select a device and open **Calibração**. Measure seven readings at the
-   desk and seven outside the work area. Take the second measurement while
-   advertisements are still visible. Repeat if the two central ranges overlap
-   too much. The app proposes thresholds and rejects incompatible settings.
-   A pause, session change, 15 seconds without a first reading or a 3-second
-   gap during capture discards the unfinished series. Repeat that step.
-2. Return to the desk and verify both directions in read-only mode. **Início**
-   shows the countdown and keeps the latest predicted lock on your return. If you
-   explicitly want Windows to lock, read the warning and choose **Ativar
-   bloqueio real** only after stable presence. The app calls
-   [LockWorkStation](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-lockworkstation)
-   once and waits up to five seconds for a WTS lock notification. Missing
-   confirmation or a refusal disables the monitor.
-3. Sign back in through Windows. Minimize to keep observing. **Teste** is
-   isolated, and an already enabled live monitor continues independently.
-   To stop real actions, pause from **Início**, disable locking in
-   **Calibração**, go back to simulation or quit Perto. Live selection,
-   measurements and consent never survive a restart.
+**Teste** is isolated. An already enabled live monitor continues
+independently. Minimize the window to keep monitoring. Pause from
+**Início** or the tray to cancel a countdown. Choose **Desativar bloqueio**
+for observation only. Use **Voltar à simulação** or quit to stop observing.
+Selection, samples and live consent never survive a restart.
 
 **Security limits.** Walls, interference and body position can cause false
 locks or missed departures. A left-behind device can keep signaling. BLE
@@ -127,21 +141,51 @@ strength nor a key press proves identity. Keep the operating system's own
 locking and recovery protections enabled. Perto never stores or enters a
 password, changes authentication policy or captures global keys.
 
-## Preferences and source
+## Desktop options and privacy
 
-Versioned JSON stores only setup completion, the simulated example and
-validated rules. Writes atomically replace `perto/preferences.json` under
-`%APPDATA%` on Windows, `~/Library/Application Support` on macOS or
-`$XDG_CONFIG_HOME` (normally `~/.config`) on Linux. Invalid settings
-disable live actions. Use **Restaurar padrões** to replace them. Devices,
-key events, authorization and history stay in memory.
+Open **Configuração → Opções**. Autostart, alerts and history default
+to off. **Perto has no telemetry.**
+
+- Where available, the tray menu can open the window, pause or resume
+  monitoring, stop observation and quit. It cannot arm real locking.
+  GNOME may need a StatusNotifier host to display the icon.
+- **Iniciar com o sistema** opens the app in simulation after login.
+  Rune uses the current user's Run entry on Windows, an XDG autostart
+  file on Linux or SMAppService on macOS 13+ where supported. The OS can
+  require approval. Disable this option before moving or deleting the app.
+- **Notificações** opts into silent local alerts for predictions, confirmed
+  locks and failures. The operating system controls delivery, permissions
+  and its own notification history. The messages contain no device details.
+- **Registrar atividade** stores event types and times on this computer in
+  `activity.json`. Choose 1, 7 (default) or 30 days. At most 256 entries
+  are kept. A weak or missing signal is recorded only if it leads to a
+  prediction or a lock attempt. Expiry runs at startup, on updates and every minute while the
+  app is open. **Ver atividade** lets you review or clear events. Disabling
+  recording deletes the file. The simulator's history stays in memory.
+- **Alto contraste**, **Controles maiores** and **Reduzir movimento**
+  adapt the interface. Keyboard focus stays visible in scrollable views.
+
+| Calibration guide in simulation | Desktop options |
+| --- | --- |
+| ![Measured ranges and thresholds](docs/screenshots/guia.png) | ![Startup, notifications, privacy and accessibility](docs/screenshots/opcoes.png) |
+
+Versioned `preferences.json` stores the simulated example, setup status,
+validated rules and options. Perto migrates older preferences with optional
+collection off. Files are local to `%APPDATA%\perto` on Windows,
+`~/Library/Application Support/perto` on macOS or `$XDG_CONFIG_HOME/perto`
+(normally `~/.config/perto`) on Linux. Writes are atomic. Invalid settings
+disable live actions. Use **Restaurar padrões** to replace them. Perto
+never writes live device IDs, raw readings, key events or authentication
+credentials to preferences or activity.
+
+## Source
 
 The [HTML prototype](docs/Perto.html) is a design reference. The app embeds
 [expanded SVGs](assets) and runs no HTML or JavaScript. The [policy](src/policy)
-receives typed events and elapsed time. The [simulator](src/simulator.rs)
-owns a virtual clock. The [live controller](src/monitor.rs) owns separate
-signal and lock-only adapters. [WinRT and Win32](src/windows) are isolated
-behind Windows configuration.
+takes typed events and elapsed time. The [simulator](src/simulator.rs) owns
+a virtual clock. The [monitor](src/monitor.rs) runs on a separate
+[worker](src/worker.rs) with platform-specific radio and session adapters
+for [Windows](src/windows), [Linux](src/linux) and [macOS](src/macos).
 
 ## Build and verify
 
@@ -151,7 +195,8 @@ Rust 1.99.1 with rustfmt and Clippy. Cargo uses the pinned Rune
 and the checked-in lockfile. Use the MSVC C++ build tools and Windows SDK
 on Windows or Xcode command line tools on macOS. On Ubuntu 24.04 install
 `build-essential libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev
-libx11-xcb1 libvulkan1 mesa-vulkan-drivers`.
+libx11-xcb1 libvulkan1 mesa-vulkan-drivers dbus-daemon`. Live Linux
+observation additionally requires an existing BlueZ service.
 
 ```sh
 cargo run --locked
@@ -178,11 +223,14 @@ produce headless PNGs, trees and logs in `target/diagnostics` for both themes
 at 1024×720 and 640×520, including keyboard focus. The packaging script
 checks the native host, embeds instructions, version, architecture, commit
 and licenses, extracts the archive and smoke-tests the release executable.
+The [Linux desktop harness](docs/field-validation.md#reproduce-the-isolated-linux-checks)
+adds private X11 and optional Wayland checks. The same document includes
+an offline report for operator-entered trials. Keep field data outside Git.
 
 ## CI and releases
 
 [Quality](.github/workflows/quality.yml) checks formatting, Clippy, workflow
-syntax, pinned sources, registry checksums and release validation tests.
+syntax, pinned sources, registry checksums and tests for release gates and field summaries.
 [Tests](.github/workflows/tests.yml) builds the three native packages in
 parallel and verifies the set on pull requests and pushes to `main`.
 Diagnostics and portable builds are available for 14 days. Each workflow
@@ -190,7 +238,7 @@ also supports manual dispatch.
 
 For a publishing rehearsal, manually run [Release](.github/workflows/release.yml)
 on a **branch**. It only produces test artifacts. A release requires an
-existing SemVer tag matching Cargo, for example `v0.1.0` or `v0.1.0-rc.1`.
+existing SemVer tag matching Cargo, for example `v0.2.0` or `v0.2.0-rc.1`.
 The workflow validates the commit, tests and packages each platform
 independently, then one job verifies all three manifests and digests, generates
 `SHA256SUMS` and publishes the [release notes](docs/RELEASE.md). Prereleases
@@ -199,4 +247,4 @@ other artifacts are retained. If a release already exists, publication stops
 for inspection. No deployment credentials or certificates are needed to
 test a PR.
 
-[MIT license](LICENSE) · [MVP scope](PLAN.md)
+[MIT license](LICENSE) · [Execution plan](PLAN.md)

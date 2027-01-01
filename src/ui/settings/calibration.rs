@@ -1,7 +1,7 @@
 use super::*;
 use perto::{
     rules::Rules,
-    signal::{Position, SAMPLES},
+    signal::{Calibration, Position, SAMPLES, Step, WALK_SECONDS},
 };
 
 pub(super) fn view(s: &Dashboard, p: Style) -> El {
@@ -28,13 +28,11 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         )
     };
     let (near, far) = calibration.progress();
-    let guidance = if s.live.is_some() {
-        "Meça na mesa. Depois, inicie a segunda coleta com o aparelho no limite da área de \
-         trabalho. Volte à mesa para confirmar a presença."
-    } else {
-        "Simule uma medição em cada posição ou ajuste os limites abaixo. \
-         Quanto mais perto de zero, mais forte o sinal."
-    };
+    let guided = calibration.step().is_some_and(Step::running);
+    let unavailable = s.paused()
+        || s.live
+            .as_ref()
+            .is_some_and(|l| matches!(l.mode, Mode::Unavailable(_)));
     pane = pane
         .child(
             row()
@@ -48,7 +46,7 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                     p.accent,
                 )),
         )
-        .child(copy(guidance, 13., p.soft).w_full().wrap());
+        .child(guide(p, calibration, s.live.is_some(), unavailable));
     let mut samples = p.card().px(16.);
     for (id, position, title, progress) in [
         ("measure-desk", Position::Desk, "Na mesa", near),
@@ -68,17 +66,18 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         } else {
             "Medir"
         };
-        let disabled = busy
-            || (position == Position::Away && near < SAMPLES)
-            || s.paused()
-            || s.live
-                .as_ref()
-                .is_some_and(|l| matches!(l.mode, Mode::Unavailable(_)));
+        let disabled =
+            unavailable || guided || busy || (position == Position::Away && near < SAMPLES);
+        let mut detail = col().grow(1.).gap(4.).child(label_text(title, 14., p.ink));
+        if let Some((low, high)) = calibration.central_range(position) {
+            let range = format!("Faixa central · {} a {}", dbm(low), dbm(high));
+            detail = detail.child(copy(&range, 12.5, p.soft).key("range"));
+        }
         let mut item = row()
             .h(66.)
             .gap(14.)
             .center_y()
-            .child(label_text(title, 14., p.ink).grow(1.))
+            .child(detail)
             .child(copy(
                 &format!("{progress}/{SAMPLES} leituras"),
                 12.5,
@@ -182,11 +181,17 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
 }
 
 pub(super) fn consent(live: &Snapshot, p: Style) -> El {
+    if let Mode::Unavailable(failure) = live.mode {
+        return p.help(failure.message()).role("status");
+    }
+    if let Some(reason) = live.limitation {
+        return p.help(reason.message()).role("status");
+    }
     let active = live.mode == Mode::Armed;
     let text = if active {
-        "O Windows pode bloquear esta sessão. Minimizar mantém o monitoramento. Fechar o Perto encerra a detecção."
+        "O sistema pode bloquear esta sessão. Minimizar mantém o monitoramento. Fechar o Perto encerra a detecção."
     } else if live.ready {
-        "Ao ativar, o Perto solicitará o bloqueio real se você se afastar ou perder o sinal. Para voltar, autentique-se no Windows."
+        "Ao ativar, o Perto solicitará o bloqueio real se você se afastar ou perder o sinal. Para voltar, autentique-se no sistema."
     } else {
         "Para ativar, conclua as duas medições e mantenha o aparelho perto da mesa. Observe as decisões antes de confirmar."
     };
@@ -212,4 +217,102 @@ pub(super) fn consent(live: &Snapshot, p: Style) -> El {
             )
             .self_start(),
         )
+}
+
+fn guide(p: Style, calibration: &Calibration, live: bool, unavailable: bool) -> El {
+    let step = calibration.step();
+    let (headline, text) = match step {
+        Some(Step::Desk) => (
+            "1 de 3 · Na mesa",
+            "Fique na posição habitual até reunir sete leituras.".to_owned(),
+        ),
+        Some(Step::Walk(seconds)) => (
+            "2 de 3 · Afaste-se",
+            if live {
+                format!(
+                    "A coleta começa em {seconds} s. Leve o aparelho até o ponto de saída e aguarde lá."
+                )
+            } else {
+                "No modo real, você tem tempo para se afastar antes da segunda coleta.".to_owned()
+            },
+        ),
+        Some(Step::Away) => (
+            "2 de 3 · Fora da mesa",
+            "Fique no ponto de saída até concluir as sete leituras.".to_owned(),
+        ),
+        Some(Step::Return) => (
+            "3 de 3 · Volte à mesa",
+            "Aguarde o sinal se estabilizar perto do computador.".to_owned(),
+        ),
+        Some(Step::Done) => (
+            "Calibração concluída",
+            if live {
+                "Presença confirmada. Confira a previsão antes de ativar o bloqueio."
+            } else {
+                "O retorno foi simulado. Confira os limites e teste as regras."
+            }
+            .to_owned(),
+        ),
+        Some(Step::Retry) => (
+            "Refaça a calibração",
+            "Escolha um ponto de saída com sinal mais fraco, ainda visível.".to_owned(),
+        ),
+        None => (
+            "Calibração guiada",
+            if live {
+                format!(
+                    "Comece na mesa. Após sete leituras, você terá {WALK_SECONDS} s para se afastar. A segunda medição começa sozinha."
+                )
+            } else {
+                "Simule a saída e a volta ou meça as duas posições abaixo.".to_owned()
+            },
+        ),
+    };
+    let running = step.is_some_and(Step::running);
+    let (id, label, action) = match (live, step) {
+        (false, Some(Step::Walk(_))) => ("guide-leave", "Simular saída", Intent::Guide),
+        (false, Some(Step::Return)) => ("guide-return", "Simular volta", Intent::Guide),
+        _ if running => ("guide-stop", "Cancelar guia", Intent::CancelGuide),
+        (_, Some(_)) => ("guide-start", "Refazer guia", Intent::Guide),
+        _ => ("guide-start", "Iniciar guia", Intent::Guide),
+    };
+    let mut buttons = row().gap(8.).center_y();
+    if running && !live {
+        buttons = buttons.child(p.button(
+            "guide-stop",
+            "Cancelar",
+            None,
+            Kind::Link,
+            Intent::CancelGuide,
+        ));
+    }
+    buttons = buttons.child(enabled(
+        p.button(
+            id,
+            label,
+            None,
+            if live && running {
+                Kind::Secondary
+            } else {
+                Kind::Primary
+            },
+            action,
+        ),
+        running || !unavailable,
+    ));
+    let guidance = col()
+        .grow(1.)
+        .gap(4.)
+        .role("status")
+        .child(label_text(headline, 14., p.accent))
+        .child(copy(&text, 13., p.soft).w_full().wrap());
+    row()
+        .key("guided-calibration")
+        .fill(p.hero)
+        .padding(15.)
+        .radius(14.)
+        .gap(16.)
+        .center_y()
+        .child(guidance)
+        .child(buttons)
 }

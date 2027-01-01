@@ -157,9 +157,16 @@ fn interactive() -> bool {
     }
 }
 
-pub(super) struct Workstation(pub(super) Arc<super::QueueState>);
+pub(super) struct Workstation(
+    pub(super) Arc<crate::worker::QueueState>,
+    pub(super) Notifications,
+);
 
 impl Session for Workstation {
+    fn notices(&mut self, _: bool) -> Vec<Notice> {
+        self.1.drain()
+    }
+
     fn request_lock(&mut self) -> Result<(), LockError> {
         if !interactive() {
             return Err(LockError::Denied);

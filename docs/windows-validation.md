@@ -22,16 +22,16 @@ unchanged. Do not use a remote desktop session.
    Stop here on failure. Use **Voltar à simulação** to continue safely.
 3. Wait for several packets. The selectable list requires at least three
    advertisements spanning one second, a paired endpoint and an unambiguous
-   public address. Match the displayed address suffix. A name alone is
-   insufficient. If the device uses private or changing addresses, stops
+   public address. Match the displayed address suffix or full address if two
+   suffixes collide. A name alone is insufficient. If the device uses private or changing addresses, stops
    advertising or cannot be recognized, leave locking off. An empty list is
    a valid outcome.
-4. Select the intended device and choose **Calibrar sinal**. With the device
-   near its usual desk position, click **Medir** beside **Na mesa**. Wait for
-   7/7 readings. Move the device outside the work area, keeping it within
-   reception, and repeat for **Fora da área de trabalho**. A helper may move
-   the device while you use the controls. Repeat both measurements if
-   confidence is low. Overlapping samples must prevent arming.
+4. Select the intended device and choose **Calibrar sinal → Iniciar guia**.
+   Keep the device in its usual desk position for 7/7 readings. Move away
+   during the 12-second gap and stay within reception for seven more readings.
+   The guide should wait for your return. Cancel once and verify the guide
+   cannot enable locking. Repeat using the individual **Medir** controls
+   if desired. Overlapping central ranges must prevent arming.
 5. Return to the desk. Check the reported dBm and thresholds. Wait for
    stable presence. While still in read-only mode, walk away for more than
    the configured delay, return, and repeat with an interruption before the
@@ -40,8 +40,14 @@ unchanged. Do not use a remote desktop session.
    walls. Stop if the predictions are unreliable.
 6. Pause at **Início** during a countdown. Confirm it is cancelled. Resume
    near the desk. Select another compatible device, if available. The
-   previous calibration and arming eligibility must be gone. Recalibrate
-   the intended device before continuing.
+   previous calibration and arming eligibility must be gone. Repeat while
+   paused and verify the new device stays paused until you explicitly
+   resume. Recalibrate the intended device before continuing.
+7. Where available, test the tray's open, pause, resume and stop commands.
+   Check that no tray item can arm the monitor. Optional local activity
+   must show times and event types without names or addresses. Disable
+   recording to remove the file. If testing opt-in startup, verify a
+   simulation-only launch after login and disable it before uninstalling.
 
 ## 2. Optional real lock, only with explicit operator consent
 
@@ -79,4 +85,6 @@ delays, approximate observed latency and the UI reason. Report unexpected
 locks or missed confirmations before considering everyday use. Test
 permission loss, watcher failure and rejected requests through the automated
 fakes if reproducing them would require changes to hardware or system policy.
+Use the [offline field report](field-validation.md#offline-report) to keep
+preview, request and confirmation counts separate.
 No proximity event replaces the system's normal sign-in and recovery path.

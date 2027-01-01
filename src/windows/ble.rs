@@ -3,7 +3,7 @@ use crate::{
     clock::{BootClock, Clock},
     monitor::{Device, Source},
     session::Failure,
-    signal::{FRESH, RSSI_UNAVAILABLE, Reading, Reference},
+    signal::{FRESH, RSSI_UNAVAILABLE, Reading, Reference, parse_address},
 };
 use ::windows::{
     Devices::{
@@ -48,26 +48,6 @@ fn read_error(err: Error) -> Failure {
     }
 }
 
-fn parse_address(value: &str) -> Option<u64> {
-    let bytes = value.as_bytes();
-    match bytes.len() {
-        12 if bytes.iter().all(u8::is_ascii_hexdigit) => {}
-        17 if matches!(bytes[2], b':' | b'-')
-            && bytes.iter().enumerate().all(|(i, b)| {
-                if i % 3 == 2 {
-                    *b == bytes[2]
-                } else {
-                    b.is_ascii_hexdigit()
-                }
-            }) => {}
-        _ => return None,
-    }
-    let digits = value.replace([':', '-'], "");
-    u64::from_str_radix(&digits, 16)
-        .ok()
-        .filter(|&n| n != 0 && n != 0xffff_ffff_ffff)
-}
-
 type Catalog = BTreeMap<String, Device>;
 
 fn endpoint_address(info: &DeviceInformation) -> Option<u64> {
@@ -82,10 +62,8 @@ fn endpoint_address(info: &DeviceInformation) -> Option<u64> {
 
 fn conflicting_endpoint(catalog: &Catalog, id: &str, current: Option<u64>) -> bool {
     match catalog.get(id) {
-        Some(known) => current != Some(known.address),
-        None => catalog
-            .values()
-            .any(|device| Some(device.address) == current),
+        Some(known) => current != Some(known.id),
+        None => catalog.values().any(|device| Some(device.id) == current),
     }
 }
 
@@ -110,30 +88,16 @@ fn catalog(selector: &HSTRING, props: &IIterable<HSTRING>) -> Result<Catalog, Fa
         let Some(address) = endpoint_address(&info) else {
             continue;
         };
-        let name: String = info
-            .Name()
-            .map_err(read_error)?
-            .to_string_lossy()
-            .chars()
-            .filter(|ch| {
-                !ch.is_control() && !matches!(ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-            })
-            .take(48)
-            .collect();
-        let name = if name.trim().is_empty() {
-            "Aparelho BLE".into()
-        } else {
-            name
-        };
+        let label = info.Name().map_err(read_error)?.to_string_lossy();
         let id = info.Id().map_err(read_error)?.to_string_lossy();
-        catalog.insert(id, Device { address, name });
+        catalog.insert(id, Device::from_label(address, &label));
     }
     // Do not offer ambiguous mappings even when two endpoints share a friendly name.
     let mut counts = BTreeMap::new();
     for value in catalog.values() {
-        *counts.entry(value.address).or_insert(0) += 1;
+        *counts.entry(value.id).or_insert(0) += 1;
     }
-    catalog.retain(|_, value| counts[&value.address] == 1);
+    catalog.retain(|_, value| counts[&value.id] == 1);
     Ok(catalog)
 }
 
@@ -159,7 +123,7 @@ fn received(packet: &Packet, catalog: &Catalog) -> Result<Option<Reading>, Failu
         return Ok(None);
     }
     let address = packet.BluetoothAddress().map_err(read_error)?;
-    if !catalog.values().any(|d| d.address == address) {
+    if !catalog.values().any(|d| d.id == address) {
         return Ok(None);
     }
     let dbm = packet.RawSignalStrengthInDBm().map_err(read_error)?;
@@ -188,7 +152,7 @@ fn received(packet: &Packet, catalog: &Catalog) -> Result<Option<Reading>, Failu
     }
     let at = BootClock.now().checked_sub(age).ok_or(Failure::Read)?;
     Ok(Some(Reading {
-        device: Reference::PublicAddress(address),
+        device: Reference::Native(address),
         at,
         dbm,
     }))
@@ -215,7 +179,7 @@ fn identity_changed(
             .Lookup(&ADDRESS.into())?
             .cast::<IPropertyValue>()?
             .GetString()?;
-        return Ok(parse_address(&address.to_string_lossy()) != Some(device.address));
+        return Ok(parse_address(&address.to_string_lossy()) != Some(device.id));
     }
     Ok(false)
 }
@@ -431,28 +395,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accept_only_complete_unambiguous_bluetooth_addresses() {
-        for value in ["A0:1b:2c:3d:4e:5f", "a0-1B-2c-3d-4e-5f", "A01B2C3D4E5F"] {
-            assert_eq!(parse_address(value), Some(0xa01b_2c3d_4e5f));
-        }
-        for bad in [
-            "",
-            "000000000000",
-            "ff:ff:ff:ff:ff:ff",
-            "a0:1b2c3d4e5f",
-            "a0:1b-2c:3d:4e:5f",
-            "a0:1b:2c:3d:4e:ZZ",
-        ] {
-            assert_eq!(parse_address(bad), None);
-        }
-    }
-
-    #[test]
     fn endpoint_changes_and_new_address_collisions_invalidate_observation() {
         let catalog = Catalog::from([(
             "a".into(),
             Device {
-                address: 42,
+                id: 42,
                 name: "Watch".into(),
             },
         )]);

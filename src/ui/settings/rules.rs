@@ -61,7 +61,10 @@ pub(super) fn stepper(p: Style, r: Rules, field: Field) -> El {
             ),
             next.valid(),
         )
-        .size(31., 32.)
+        .size(
+            if p.large { 44. } else { 31. },
+            if p.large { 44. } else { 32. },
+        )
         .center()
         .radius(8.)
         .hover(p.hover)
@@ -171,7 +174,7 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
                         ..rules
                     }),
                 )
-                .h(32.)
+                .h(if p.large { 44. } else { 32. })
                 .checked(selected),
             );
         }

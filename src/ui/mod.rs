@@ -1,3 +1,4 @@
+mod desktop;
 mod home;
 mod icons;
 mod settings;
@@ -21,6 +22,100 @@ fn app() -> App<Dashboard> {
             ("inicio", Dashboard::scene_home),
             ("regras", Dashboard::scene_rules),
             ("teste", Dashboard::scene_test),
+            ("guia", |s| {
+                s.scene_rules();
+                s.section = Section::Calibration;
+                for _ in 0..3 {
+                    perto::simulator::guide(&mut s.calibration, s.prefs.example);
+                }
+                let t = s.calibration.thresholds().unwrap();
+                s.prefs.rules.near_dbm = t.near;
+                s.prefs.rules.far_dbm = t.far;
+                s.sim.act(Action::Configure(s.prefs.rules));
+            }),
+            ("opcoes", |s| {
+                s.scene_rules();
+                s.section = Section::Options;
+            }),
+            ("acessibilidade", |s| {
+                s.scene_rules();
+                s.section = Section::Options;
+                s.prefs.options.high_contrast = true;
+                s.prefs.options.large_controls = true;
+                s.prefs.options.reduce_motion = true;
+                s.prefs.options.history = true;
+            }),
+            // Synthetic layout fixture. Like every scene, isolated from the live worker.
+            ("observacao", |s| {
+                use perto::{
+                    monitor::{Device, Snapshot},
+                    session::Limitation,
+                };
+                *s = Dashboard::isolated();
+                let mut live = Snapshot::new(s.rules());
+                live.limitation = if cfg!(target_os = "macos") {
+                    Some(Limitation::MacSession)
+                } else if cfg!(target_os = "linux") {
+                    Some(Limitation::Logind)
+                } else {
+                    None
+                };
+                let ids = if cfg!(target_os = "macos") {
+                    [1, 2]
+                } else {
+                    [0xAB00_0000_0010, 0xCD00_0000_0010]
+                };
+                for id in ids {
+                    live.devices.push(Device {
+                        id,
+                        name: "Exemplo de teste · Relógio com nome muito longo".into(),
+                    });
+                }
+                s.live = Some(live);
+            }),
+            // Synthetic entries at a fixed time, in memory only.
+            ("atividade", |s| {
+                use perto::activity::Event;
+                s.scene_rules();
+                s.section = Section::Activity;
+                s.prefs.options.history = true;
+                for (i, event) in [
+                    Event::Started,
+                    Event::Selected,
+                    Event::Calibrated,
+                    Event::Armed,
+                    Event::Weak,
+                    Event::Requested,
+                    Event::Confirmed,
+                    Event::Opened,
+                    Event::RadioFault,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let at = 1_790_000_000 + i as i64 * 75;
+                    s.history.push(s.prefs.options, event, at);
+                }
+            }),
+            // An armed monitor as the home screen shows it. No worker exists here.
+            ("ativo", |s| {
+                use perto::{
+                    monitor::{Device, Snapshot},
+                    policy::Phase,
+                };
+                s.scene_home();
+                let mut live = Snapshot::new(s.rules());
+                live.mode = Mode::Armed;
+                live.selected = Some(Device {
+                    id: 1,
+                    name: "Relógio de exemplo com nome longo".into(),
+                });
+                live.rssi = Some(-79);
+                live.phase = Phase::Leaving;
+                live.message = "Sinal fraco. Aguardando o tempo de saída.";
+                live.countdown = Some(7);
+                s.live = Some(live);
+            }),
             ("primeiro-uso", |s| *s = Dashboard::isolated()),
             ("celular", |s| {
                 s.scene_home();
@@ -41,26 +136,19 @@ fn app() -> App<Dashboard> {
 }
 
 pub fn run() {
-    rune::set_app_id("com.verseles.perto");
+    rune::set_app_id(desktop::ID);
     let app = app();
     // Tooling never reads/writes personal settings and never receives the live handle.
     if std::env::args_os().len() > 1 {
         app.run();
         return;
     }
-    #[cfg(windows)]
     let handle = app.handle();
-    app.init(move || {
-        let state = Dashboard::load();
-        #[cfg(windows)]
-        let state = {
-            let mut state = state;
-            state.handle = Some(handle);
-            state
-        };
-        state
-    })
-    .run();
+    let mut state = Dashboard::load();
+    state.connect(handle.clone());
+    app.init(move || state)
+        .on_ready(move |_| handle.update(|s, _| s.ready()))
+        .run();
 }
 
 /// The packaged release can exercise its actual UI without enabling Rune CLI tooling.
@@ -84,8 +172,12 @@ pub fn smoke() {
 
 fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
     let (w, _) = cx.window_size();
-    let p = Style::new(cx.system_dark(), w);
-    cx.focus_ring(2., 2., p.accent);
+    let options = s.prefs.options;
+    let contrast = options.high_contrast || cx.system_increased_contrast();
+    let reduced = options.reduce_motion || cx.system_reduced_motion();
+    cx.reduced_motion(reduced);
+    let p = Style::new(cx.system_dark(), w, options.large_controls, contrast);
+    cx.focus_ring(if contrast { 3. } else { 2. }, 2., p.accent);
     let (id, body) = match s.page {
         Page::Home => ("home-scroll", home::view(s, p)),
         Page::Settings => ("settings-scroll", settings::view(s, p)),
@@ -103,7 +195,7 @@ fn view(s: &Dashboard, cx: &mut Cx<Dashboard>) -> El {
     };
     let mut content = col().w_full().max_w(910.).gap(14.);
     if s.storage != Storage::Ready {
-        let warning = match (s.storage, cfg!(windows)) {
+        let warning = match (s.storage, cfg!(any(windows, target_os = "linux"))) {
             (Storage::Invalid, true) => {
                 "Preferências inválidas. Restaure os padrões para permitir o bloqueio real."
             }
@@ -225,7 +317,13 @@ fn navigation(s: &Dashboard, p: Style) -> El {
         let caption = if s.page == Page::Test {
             "Tempo virtual"
         } else if s.live.is_some() {
-            "Windows · BLE"
+            if cfg!(windows) {
+                "Windows · BLE"
+            } else if cfg!(target_os = "macos") {
+                "macOS · BLE"
+            } else {
+                "Linux · BLE"
+            }
         } else {
             "Sem acesso ao rádio"
         };

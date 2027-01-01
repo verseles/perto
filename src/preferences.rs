@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const LIMIT: u64 = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,19 +26,57 @@ impl Example {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Retention {
+    Day,
+    #[default]
+    Week,
+    Month,
+}
+
+impl Retention {
+    pub fn days(self) -> u8 {
+        match self {
+            Self::Day => 1,
+            Self::Week => 7,
+            Self::Month => 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Options {
+    pub history: bool,
+    pub retention: Retention,
+    pub notifications: bool,
+    pub high_contrast: bool,
+    pub reduce_motion: bool,
+    pub large_controls: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Preferences {
     pub configured: bool,
     pub example: Example,
     pub rules: Rules,
+    pub options: Options,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Document {
+struct Document<T = Preferences> {
     version: u8,
-    preferences: Preferences,
+    preferences: T,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Previous {
+    configured: bool,
+    example: Example,
+    rules: Rules,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +104,17 @@ fn decode(bytes: &[u8]) -> io::Result<Preferences> {
             return Err(invalid());
         }
         document.preferences
+    } else if let Ok(document) = serde_json::from_slice::<Document<Previous>>(bytes) {
+        if document.version != 1 {
+            return Err(invalid());
+        }
+        let old = document.preferences;
+        Preferences {
+            configured: old.configured,
+            example: old.example,
+            rules: old.rules,
+            options: Options::default(),
+        }
     } else {
         // The draft v0 schema only supported thresholds. Require setup again.
         let old: Legacy = serde_json::from_slice(bytes).map_err(|_| invalid())?;
@@ -105,17 +154,21 @@ pub fn save(path: &Path, preferences: &Preferences) -> io::Result<()> {
     if !preferences.rules.valid() {
         return Err(invalid());
     }
-    let dir = path.parent().ok_or_else(invalid)?;
-    fs::create_dir_all(dir)?;
-    // Same filesystem, unique temporary file, replace even on Windows.
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer_pretty(
-        &mut temp,
+    write_json(
+        path,
         &Document {
             version: VERSION,
             preferences: preferences.clone(),
         },
-    )?;
+    )
+}
+
+pub(crate) fn write_json(path: &Path, data: &impl Serialize) -> io::Result<()> {
+    let dir = path.parent().ok_or_else(invalid)?;
+    fs::create_dir_all(dir)?;
+    // Same filesystem, unique temporary file, replace even on Windows.
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut temp, data)?;
     temp.write_all(b"\n")?;
     temp.as_file().sync_all()?;
     temp.persist(path).map_err(|e| e.error)?;
@@ -184,7 +237,30 @@ mod tests {
             copy["preferences"]["rules"][key] = bad.into();
             assert!(decode(&serde_json::to_vec(&copy).unwrap()).is_err());
         }
-        value["version"] = 2.into();
+        value["version"] = 3.into();
         assert!(decode(&serde_json::to_vec(&value).unwrap()).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn v1_migration_preserves_choices_and_leaves_optional_collection_off() {
+    let mut p = serde_json::to_value(Preferences {
+        configured: true,
+        example: Example::Phone,
+        ..Preferences::default()
+    })
+    .unwrap();
+    p.as_object_mut().unwrap().remove("options");
+    let mut doc = serde_json::json!({"version":1, "preferences": p});
+    let decode_doc = |doc: &serde_json::Value| decode(&serde_json::to_vec(doc).unwrap());
+    let old = decode_doc(&doc).unwrap();
+    assert!(old.configured);
+    assert_eq!(old.example, Example::Phone);
+    assert_eq!(old.options, Options::default());
+    doc["version"] = 2.into();
+    assert!(decode_doc(&doc).is_err());
+    doc["preferences"]["options"] = serde_json::to_value(Options::default()).unwrap();
+    doc["preferences"]["options"]["retention"] = "Forever".into();
+    assert!(decode_doc(&doc).is_err());
 }

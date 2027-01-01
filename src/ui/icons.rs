@@ -63,3 +63,4 @@ line!(RESTART, "M3 4v6h6M3.5 10a9 9 0 1 1 1.8 8");
 line!(SCREEN, "M4 4h16v13H4ZM2 20h20");
 line!(PLUS, "M5 12h14M12 5v14");
 line!(MINUS, "M5 12h14");
+line!(OPTIONS, "M5 8h14M5 16h14M9 5v6M15 13v6");

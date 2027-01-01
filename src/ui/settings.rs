@@ -1,4 +1,5 @@
 mod calibration;
+mod options;
 mod rules;
 
 use super::{icons, state::*, style::*};
@@ -7,6 +8,7 @@ use perto::{
     preferences::Example,
 };
 use rune::{Color, El, col, el, row};
+use std::collections::HashSet;
 
 pub(super) fn view(s: &Dashboard, p: Style) -> El {
     let mut tabs = row().gap(5.).padding(4.).radius(12.).fill(p.low);
@@ -24,13 +26,20 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
             Section::Calibration,
         ),
         ("section-rules", "Regras", &icons::SETTINGS, Section::Rules),
+        (
+            "section-options",
+            "Opções",
+            &icons::OPTIONS,
+            Section::Options,
+        ),
     ] {
-        let selected = s.section == section;
+        let selected =
+            s.section == section || (s.section == Section::Activity && section == Section::Options);
         let ink = if selected { p.accent } else { p.soft };
         tabs = tabs.child(
             control(row(), id, title, Intent::Section(section))
                 .grow(1.)
-                .h(35.)
+                .h(if p.large { 44. } else { 35. })
                 .radius(9.)
                 .center()
                 .gap(8.)
@@ -55,6 +64,8 @@ pub(super) fn view(s: &Dashboard, p: Style) -> El {
         Section::Device => device(s, p).key("devices-pane"),
         Section::Calibration => calibration::view(s, p).key("calibration-pane"),
         Section::Rules => rules::view(s, p).key("rules-pane"),
+        Section::Options => options::view(s, p).key("options-pane"),
+        Section::Activity => options::activity(s, p).key("activity-pane"),
     };
     let mut page = col()
         .w_full()
@@ -138,13 +149,19 @@ fn device(s: &Dashboard, p: Style) -> El {
     let tip = "No teste, simule a autenticação por senha e depois afaste o aparelho. \
                A tela real permanece como está.";
     pane = pane.child(p.help(tip));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let platform = row()
         .center_y()
         .gap(10.)
         .child(
             copy(
-                "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado.",
+                if cfg!(windows) {
+                    "Windows x64 · Observe primeiro. Somente o bloqueio pode ser ativado."
+                } else if cfg!(target_os = "macos") {
+                    "macOS · Autorize o Bluetooth no Perto.app. Somente leitura e calibração."
+                } else {
+                    "Linux · Bluetooth pelo BlueZ. O bloqueio requer logind e GNOME ou KDE."
+                },
                 13.,
                 p.soft,
             )
@@ -161,10 +178,9 @@ fn device(s: &Dashboard, p: Style) -> El {
             ),
             s.handle.is_some() && s.storage == Storage::Ready,
         ));
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let platform = {
-        let support = "Bluetooth e bloqueio real só no Windows x64. \
-                       macOS e Linux oferecem a simulação completa.";
+        let support = "Sem monitor compatível neste sistema. Use a simulação.";
         row()
             .gap(10.)
             .center_y()
@@ -180,13 +196,25 @@ fn device(s: &Dashboard, p: Style) -> El {
 }
 
 fn observation(live: &Snapshot, p: Style) -> El {
-    let discovery = "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. \
-                     Endereços privados rotativos não são aceitos. O nome não comprova identidade.";
+    let (heading, discovery) = if cfg!(target_os = "macos") {
+        (
+            "Aparelhos próximos",
+            "O macOS identifica anúncios repetidos pelo identificador local do aparelho. O número vale só para esta observação. O nome não comprova identidade.",
+        )
+    } else {
+        (
+            "Aparelhos pareados",
+            "Só aparecem aparelhos com anúncios BLE contínuos e endereço público estável. Endereços privados rotativos não são aceitos. O nome não comprova identidade.",
+        )
+    };
     let mut list = col()
         .gap(13.)
-        .child(p.heading("Aparelhos pareados no Windows"))
+        .child(p.heading(heading))
         .child(copy(discovery, 13., p.soft).w_full().wrap())
         .child(p.help(live.message));
+    if let Some(reason) = live.limitation.filter(|_| live.selected.is_none()) {
+        list = list.child(p.help(reason.message()).key("limited").role("status"));
+    }
     if live.devices.is_empty() && live.selected.is_none() && live.mode == Mode::Reading {
         list = list.child(
             copy(
@@ -199,16 +227,33 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .wrap(),
         );
     }
+    // Keep a separate non-truncating identifier, even for long or right-to-left names.
+    let mut seen = HashSet::new();
+    let mut ambiguous = HashSet::new();
+    for device in &live.devices {
+        let suffix = device.id & 0xff_ffff;
+        if !seen.insert(suffix) {
+            ambiguous.insert(suffix);
+        }
+    }
     for device in &live.devices {
         let selected = live.selected.as_ref() == Some(device);
-        let name = format!("{} · {:06X}", device.name, device.address & 0xff_ffff);
+        let suffix = device.id & 0xff_ffff;
+        let reference = if cfg!(target_os = "macos") {
+            format!("nº {}", device.id)
+        } else if ambiguous.contains(&suffix) {
+            format!("{:012X}", device.id)
+        } else {
+            format!("{suffix:06X}")
+        };
+        let name = format!("{} · {reference}", device.name);
         list = list.child(
             enabled(
                 control(
                     row(),
-                    &format!("ble-{}", device.address),
+                    &format!("ble-{}", device.id),
                     &name,
-                    Intent::Live(Command::Select(device.address)),
+                    Intent::Live(Command::Select(device.id)),
                 ),
                 live.phase != perto::policy::Phase::Pending,
             )
@@ -223,14 +268,15 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .border(1., if selected { p.accent } else { p.line })
             .hover_border(p.accent)
             .child(glyph(&icons::BLUETOOTH, 18., p.accent))
-            .child(label_text(&name, 14., p.ink).grow(1.).truncate())
+            .child(label_text(&device.name, 14., p.ink).grow(1.).truncate())
+            .child(label_text(&reference, 13., p.soft).key(format!("reference-{}", device.id)))
             .child(radio(p, selected)),
         );
     }
     if live.selected.is_some() && !matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(calibration::consent(live, p).key("device-consent"));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     if matches!(live.mode, Mode::Unavailable(_)) {
         list = list.child(p.button(
             "retry",

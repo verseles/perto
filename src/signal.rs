@@ -12,7 +12,8 @@ const FIRST_SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reference {
     Example(Example),
-    PublicAddress(u64),
+    /// An ephemeral native reference scoped to the source that created it.
+    Native(u64),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -94,12 +95,31 @@ pub struct Thresholds {
     pub far: i16,
 }
 
+pub const WALK_SECONDS: u64 = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Desk,
+    Walk(u64),
+    Away,
+    Return,
+    Done,
+    Retry,
+}
+
+impl Step {
+    pub fn running(self) -> bool {
+        matches!(self, Self::Desk | Self::Walk(_) | Self::Away | Self::Return)
+    }
+}
+
 /// Calibration is deliberately ephemeral. A change of device creates a new measurement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Calibration {
     desk: Vec<i16>,
     away: Vec<i16>,
     capture: Option<Position>,
+    step: Option<Step>,
     interrupted: bool,
     last: Duration,
 }
@@ -112,9 +132,33 @@ impl Calibration {
             return;
         }
         self.away.clear();
+        self.step = None;
         self.capture = Some(position);
         self.interrupted = false;
         self.last = now;
+    }
+
+    pub fn start_guide(&mut self, now: Duration) {
+        self.start(Position::Desk, now);
+        self.step = Some(Step::Desk);
+    }
+
+    pub fn step(&self) -> Option<Step> {
+        self.step
+    }
+
+    pub fn confirm_return(&mut self) {
+        if self.step == Some(Step::Return) {
+            self.step = Some(Step::Done);
+        }
+    }
+
+    pub fn central_range(&self, position: Position) -> Option<(i16, i16)> {
+        let values = match position {
+            Position::Desk => &self.desk,
+            Position::Away => &self.away,
+        };
+        (values.len() == SAMPLES).then(|| (values[1], values[SAMPLES - 2]))
     }
 
     pub fn progress(&self) -> (usize, usize) {
@@ -130,6 +174,10 @@ impl Calibration {
     }
 
     pub fn interrupt(&mut self) {
+        if self.step.is_some_and(Step::running) {
+            self.step = None;
+            self.interrupted = true;
+        }
         if let Some(position) = self.capture.take() {
             self.values(position).clear();
             self.interrupted = true;
@@ -145,6 +193,19 @@ impl Calibration {
 
     /// A partial series cannot span a stale signal, a pause or a session change.
     pub fn expire(&mut self, now: Duration) {
+        if let Some(Step::Walk(_)) = self.step {
+            let Some(elapsed) = now.checked_sub(self.last) else {
+                return self.interrupt();
+            };
+            let remaining = WALK_SECONDS.saturating_sub(elapsed.as_secs());
+            if remaining == 0 {
+                // Start at this poll, so buffered packets from the walk cannot count.
+                self.start(Position::Away, now);
+                self.step = Some(Step::Away);
+            } else {
+                self.step = Some(Step::Walk(remaining));
+            }
+        }
         let Some(position) = self.capture else { return };
         let timeout = if self.values(position).is_empty() {
             FIRST_SAMPLE_TIMEOUT
@@ -173,6 +234,12 @@ impl Calibration {
         if values.len() == SAMPLES {
             values.sort_unstable();
             self.capture = None;
+            self.step = match self.step {
+                Some(Step::Desk) => Some(Step::Walk(WALK_SECONDS)),
+                Some(Step::Away) if self.thresholds().is_some() => Some(Step::Return),
+                Some(Step::Away) => Some(Step::Retry),
+                step => step,
+            };
         }
     }
 
@@ -205,10 +272,48 @@ impl Calibration {
     }
 }
 
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) fn parse_address(value: &str) -> Option<u64> {
+    let bytes = value.as_bytes();
+    match bytes.len() {
+        12 if bytes.iter().all(u8::is_ascii_hexdigit) => {}
+        17 if matches!(bytes[2], b':' | b'-')
+            && bytes.iter().enumerate().all(|(i, b)| {
+                if i % 3 == 2 {
+                    *b == bytes[2]
+                } else {
+                    b.is_ascii_hexdigit()
+                }
+            }) => {}
+        _ => return None,
+    }
+    let digits = value.replace([':', '-'], "");
+    u64::from_str_radix(&digits, 16)
+        .ok()
+        .filter(|&n| n != 0 && n != 0xffff_ffff_ffff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ID: Reference = Reference::PublicAddress(7);
+    #[test]
+    fn accept_only_complete_unambiguous_bluetooth_addresses() {
+        for value in ["A0:1b:2c:3d:4e:5f", "a0-1B-2c-3d-4e-5f", "A01B2C3D4E5F"] {
+            assert_eq!(parse_address(value), Some(0xa01b_2c3d_4e5f));
+        }
+        for bad in [
+            "",
+            "000000000000",
+            "ff:ff:ff:ff:ff:ff",
+            "a0:1b2c3d4e5f",
+            "a0:1b-2c:3d:4e:5f",
+            "a0:1b:2c:3d:4e:ZZ",
+        ] {
+            assert_eq!(parse_address(bad), None);
+        }
+    }
+
+    const ID: Reference = Reference::Native(7);
     fn reading(ms: u64, dbm: i16) -> Reading {
         Reading {
             device: ID,
@@ -239,7 +344,7 @@ mod tests {
         ] {
             assert!(!f.push(r, ID, now));
         }
-        assert!(!f.push(reading(4500, -42), Reference::PublicAddress(8), now));
+        assert!(!f.push(reading(4500, -42), Reference::Native(8), now));
         f.expire(Duration::from_millis(6000));
         assert_eq!(f.median(), Some(-49));
         assert_eq!(

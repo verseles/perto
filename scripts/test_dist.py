@@ -27,7 +27,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dist.validate("refs/tags/v0.1.0", SHA, "0" * 64, "0.1.0")
 
-    def fixture(self, root, platform):
+    def fixture(self, root, platform, include_bluetooth=True):
         package = root / dist.archive_name(platform)
         with tempfile.TemporaryDirectory() as tmp:
             binary, docs = dist.layout(platform)
@@ -41,12 +41,20 @@ class ReleaseTests(unittest.TestCase):
                 (docs / name).write_text("fixture")
             (docs / "VERSION.txt").write_bytes(dist.manifest(platform, SHA))
             if platform == "macos-aarch64":
-                (docs.parent / "Info.plist").write_bytes(
-                    plistlib.dumps({"CFBundleExecutable": "perto"}))
+                info = {"CFBundleExecutable": "perto"}
+                if include_bluetooth:
+                    info["NSBluetoothAlwaysUsageDescription"] = "Observe nearby signals"
+                (docs.parent / "Info.plist").write_bytes(plistlib.dumps(info))
             dist.pack(Path(tmp), package)
         (root / (package.name + ".sha256")).write_bytes(
             f"{dist.digest(package)}  {package.name}\n".encode())
         return package
+
+    def test_bundle_without_bluetooth_purpose_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = self.fixture(Path(tmp), "macos-aarch64", include_bluetooth=False)
+            with self.assertRaisesRegex(ValueError, "CoreBluetooth"):
+                dist.verify(archive, "macos-aarch64", SHA)
 
     def test_missing_wrong_commit_extra_corrupt_and_complete_set(self):
         with tempfile.TemporaryDirectory() as tmp:

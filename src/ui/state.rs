@@ -1,6 +1,8 @@
+use super::desktop::Desktop;
 use perto::{
+    activity::{self, Event, History},
     monitor::{Command, Mode, Snapshot},
-    preferences::{self, Example, Preferences},
+    preferences::{self, Example, Preferences, Retention},
     rules::{Rules, Shortcut},
     signal::{Calibration, Position},
     simulator::{self, Action, Level, Simulator},
@@ -20,14 +22,22 @@ pub(super) enum Section {
     Device,
     Calibration,
     Rules,
+    Options,
+    Activity,
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum Intent {
     Page(Page),
+    Setting(Setting),
+    ConfirmClear(bool),
+    ClearHistory,
+    HistoryPage(usize),
     Section(Section),
     Example(Example),
     Measure(Position),
+    Guide,
+    CancelGuide,
     Rules(Rules),
     Finish,
     Restore,
@@ -35,8 +45,19 @@ pub(super) enum Intent {
     Simulate(Action),
     Live(Command),
     Simulation,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     Observe,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Setting {
+    Login,
+    Notifications,
+    History,
+    Retention(Retention),
+    Contrast,
+    Motion,
+    Large,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +77,10 @@ pub(super) struct Dashboard {
     pub storage: Storage,
     path: Option<PathBuf>,
     focused: bool,
-    #[cfg(windows)]
+    pub desktop: Desktop,
+    pub history: History,
+    pub history_page: usize,
+    pub confirm_clear: bool,
     pub handle: Option<rune::AppHandle<Self>>,
     pub(super) live_send: Option<Box<dyn Fn(Command) -> bool + Send + Sync>>,
     generation: u64,
@@ -82,7 +106,16 @@ impl Dashboard {
     }
 
     fn new(prefs: Preferences, path: Option<PathBuf>, storage: Storage) -> Self {
+        let history = History::open(
+            path.as_ref().map(|p| p.with_file_name("activity.json")),
+            prefs.options,
+            activity::now(),
+        );
         Self {
+            history,
+            history_page: 0,
+            confirm_clear: false,
+            desktop: Desktop::default(),
             page: if prefs.configured {
                 Page::Home
             } else {
@@ -96,7 +129,6 @@ impl Dashboard {
             live: None,
             calibration: Calibration::default(),
             focused: true,
-            #[cfg(windows)]
             handle: None,
             live_send: None,
             generation: 0,
@@ -146,6 +178,8 @@ impl Dashboard {
     }
 
     fn go(&mut self, page: Page) {
+        self.confirm_clear = false;
+        self.history_page = 0;
         self.page = page;
         self.focus(self.focused);
     }
@@ -160,9 +194,64 @@ impl Dashboard {
         self.save();
     }
 
+    fn setting(&mut self, setting: Setting) {
+        if self.storage != Storage::Ready {
+            return;
+        }
+        let previous = self.prefs.options;
+        let options = &mut self.prefs.options;
+        match setting {
+            Setting::Login => {
+                if let Some(status) = self.desktop.login {
+                    self.login(Some(!matches!(
+                        status,
+                        rune::LoginItemStatus::Enabled | rune::LoginItemStatus::RequiresApproval
+                    )));
+                }
+                return;
+            }
+            Setting::Notifications => options.notifications = !options.notifications,
+            Setting::History => options.history = !options.history,
+            Setting::Retention(value) => options.retention = value,
+            Setting::Contrast => options.high_contrast = !options.high_contrast,
+            Setting::Motion => options.reduce_motion = !options.reduce_motion,
+            Setting::Large => options.large_controls = !options.large_controls,
+        }
+        self.save();
+        if self.storage != Storage::Ready {
+            self.prefs.options = previous;
+            return;
+        }
+        if previous.notifications != self.prefs.options.notifications {
+            self.check_notifications(true);
+        }
+        if previous.history != self.prefs.options.history {
+            self.history_timer();
+            if !self.prefs.options.history {
+                self.history.clear();
+            }
+        }
+        if self.prefs.options.history {
+            self.history
+                .expire(self.prefs.options.retention, activity::now());
+        }
+    }
+
     pub fn act(&mut self, intent: Intent, tx: &mut Tx) {
         match intent {
             Intent::Page(page) => self.go(page),
+            Intent::Setting(setting) => self.setting(setting),
+            Intent::ConfirmClear(confirm) => self.confirm_clear = confirm,
+            Intent::ClearHistory if self.confirm_clear => {
+                self.confirm_clear = false;
+                self.history.clear();
+                self.history_page = 0;
+            }
+            Intent::ClearHistory => {}
+            Intent::HistoryPage(index) => {
+                self.history_page = index;
+                tx.scroll_to_instant("settings-scroll", 0., 0.);
+            }
             Intent::Section(section) => {
                 self.section = section;
                 self.go(Page::Settings);
@@ -176,12 +265,26 @@ impl Dashboard {
                     self.save();
                 }
             }
-            Intent::Measure(position) => {
+            Intent::Measure(_) | Intent::Guide | Intent::CancelGuide => {
                 if self.live.is_some() {
-                    self.live_command(Command::Measure(position));
+                    self.live_command(match intent {
+                        Intent::Measure(position) => Command::Measure(position),
+                        Intent::Guide => Command::Guide,
+                        _ => Command::CancelGuide,
+                    });
                 } else {
-                    simulator::measure(&mut self.calibration, position, self.prefs.example);
-                    if let Some(t) = self.calibration.thresholds() {
+                    match intent {
+                        Intent::Measure(position) => {
+                            simulator::measure(&mut self.calibration, position, self.prefs.example)
+                        }
+                        Intent::Guide => {
+                            simulator::guide(&mut self.calibration, self.prefs.example)
+                        }
+                        _ => self.calibration = Calibration::default(),
+                    }
+                    if let Some(t) = self.calibration.thresholds()
+                        && (self.prefs.rules.near_dbm, self.prefs.rules.far_dbm) != (t.near, t.far)
+                    {
                         self.rules_changed(Rules {
                             near_dbm: t.near,
                             far_dbm: t.far,
@@ -204,6 +307,8 @@ impl Dashboard {
                 }
                 self.storage = Storage::Ready;
                 self.prefs = Preferences::default();
+                self.history_timer();
+                self.history.clear();
                 self.sim = Simulator::new(self.prefs.example, self.prefs.rules);
                 self.calibration = Calibration::default();
                 self.section = Section::Device;
@@ -229,15 +334,19 @@ impl Dashboard {
             }
             Intent::Live(command) => self.live_command(command),
             Intent::Simulation => self.stop_worker(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             Intent::Observe => self.observe(),
         }
     }
 
     fn stop_worker(&mut self) {
+        if self.live.is_some() {
+            self.record(Event::Stopped);
+        }
         self.generation += 1;
         self.live_send = None;
         self.live = None;
+        self.update_tray();
     }
 
     fn live_command(&mut self, command: Command) {
@@ -251,10 +360,12 @@ impl Dashboard {
         {
             live.mode = Mode::Unavailable(perto::session::Failure::Read);
             live.message = perto::session::Failure::Read.message();
+            self.record(Event::RadioFault);
+            self.update_tray();
         }
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos", test))]
     pub(super) fn accept_snapshot(&mut self, generation: u64, snapshot: Snapshot) -> bool {
         if self.generation != generation {
             return false;
@@ -274,13 +385,21 @@ impl Dashboard {
                 return true;
             }
         }
+        if let Some(event) = self
+            .live
+            .as_ref()
+            .and_then(|old| Event::transition(old, &snapshot))
+        {
+            self.record(event);
+        }
         self.live = Some(snapshot);
+        self.update_tray();
         true
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     fn observe(&mut self) {
-        use perto::{session::Failure, windows::Worker};
+        use perto::{session::Failure, worker::Worker};
         self.stop_worker();
         let Some(handle) = self.handle.clone() else {
             return;
@@ -296,7 +415,13 @@ impl Dashboard {
                 initial.message = Failure::Read.message();
             }
         }
+        self.record(if matches!(initial.mode, Mode::Unavailable(_)) {
+            Event::RadioFault
+        } else {
+            Event::Started
+        });
         self.live = Some(initial);
+        self.update_tray();
     }
 
     pub fn scene_home(&mut self) {

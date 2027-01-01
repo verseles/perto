@@ -7,6 +7,7 @@ use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 #[derive(Clone, Copy)]
 pub(super) struct Style {
     pub compact: bool,
+    pub large: bool,
     pub width: f32,
     pub paper: Color,
     pub side: Color,
@@ -49,10 +50,11 @@ pub(super) enum Kind {
 }
 
 impl Style {
-    pub fn new(dark: bool, w: f32) -> Self {
+    pub fn new(dark: bool, w: f32, large: bool, contrast: bool) -> Self {
         let c = |light, night| Color::srgb(if dark { night } else { light });
         let compact = w < 900.;
-        Self {
+        let mut style = Self {
+            large,
             compact,
             width: if compact {
                 w - 44.
@@ -80,7 +82,20 @@ impl Style {
             honey: c(0xfff4dd, 0x372d21),
             tab: c(0xffffff, 0x353b52),
             off: c(0x7c859a, 0x6b748c),
+        };
+        if contrast {
+            style.paper = c(0xffffff, 0x04060e);
+            style.ink = c(0x000000, 0xffffff);
+            style.soft = c(0x232739, 0xf2f4ff);
+            style.line = c(0x636a80, 0x939ab1);
+            style.stroke = style.line;
+            style.fill = c(0x2433a6, 0x3544c5);
+            style.accent = c(0x162593, 0xd0d7ff);
+            style.green = c(0x004738, 0xabffe2);
+            style.amber = c(0x6f3500, 0xffdda7);
+            style.off = c(0x4a5268, 0x7f89a1);
         }
+        style
     }
 
     pub fn colors(self, tone: Tone) -> (Color, Color) {
@@ -113,7 +128,7 @@ impl Style {
         let mut item = control(row(), id, label, action)
             .center()
             .gap(8.)
-            .h(38.)
+            .h(if self.large { 44. } else { 38. })
             .px(if matches!(kind, Kind::Link) { 6. } else { 14. })
             .radius(10.)
             .fill(bg)
@@ -188,7 +203,7 @@ impl Style {
             .w_full()
             .center_y()
             .justify_between()
-            .h(40.)
+            .h(if self.large { 46. } else { 40. })
             .child(label_text(label, 24., self.ink).role("heading"))
             .child(action)
     }
@@ -199,21 +214,25 @@ impl Style {
             .checked(on)
             .center_y()
             .gap(10.)
-            .h(34.)
+            .h(if self.large { 44. } else { 34. })
             .px(3.)
             .radius(6.)
             .child(copy(name, 13., self.soft).a11y_hidden())
+            .child(self.knob(on))
+    }
+
+    pub fn knob(self, on: bool) -> El {
+        let (width, height) = if self.large { (47., 28.) } else { (39., 22.) };
+        el().size(width, height)
+            .radius(height / 2.)
+            .fill(if on { self.fill } else { self.off })
+            .a11y_hidden()
             .child(
-                el().size(39., 22.)
-                    .radius(11.)
-                    .fill(if on { self.fill } else { self.off })
-                    .child(
-                        el().size(16., 16.)
-                            .absolute(if on { 20. } else { 3. }, 3.)
-                            .radius(8.)
-                            .fill(Color::WHITE)
-                            .shadow(1., 2., Color::BLACK.alpha(0.14)),
-                    ),
+                el().size(height - 6., height - 6.)
+                    .absolute(if on { width - height + 3. } else { 3. }, 3.)
+                    .radius(height / 2.)
+                    .fill(Color::WHITE)
+                    .shadow(1., 2., Color::BLACK.alpha(0.14)),
             )
     }
 }

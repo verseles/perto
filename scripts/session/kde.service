@@ -1,0 +1,11 @@
+[Unit]
+Description=Local Plasma session of the test account
+After=dbus.service systemd-logind.service
+[Service]
+User=tester
+PAMName=login
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user
+Environment=XDG_SESSION_DESKTOP=KDE XDG_CURRENT_DESKTOP=KDE
+ExecStart=/usr/bin/startplasma-wayland
+[Install]
+WantedBy=multi-user.target
