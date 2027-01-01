@@ -25,6 +25,7 @@ use ::windows::{
         Radios::{Radio, RadioState},
     },
     Foundation::{IPropertyValue, TypedEventHandler},
+    Storage::Streams::DataReader,
     core::{Error, HSTRING, Interface},
 };
 use std::{
@@ -135,6 +136,7 @@ struct Heard {
     id: u64,
     label: String,
     named: bool,
+    rotating: bool,
 }
 
 type Incoming = Result<Heard, Failure>;
@@ -164,6 +166,19 @@ fn maker(company: u16) -> Option<&'static str> {
         0x038f => "Aparelho Xiaomi",
         _ => return None,
     })
+}
+
+/// Find My accessories set the two top bits of a fixed address but still change it.
+fn find_my(packet: &Packet) -> ::windows::core::Result<bool> {
+    let makers = packet.Advertisement()?.ManufacturerData()?;
+    for index in 0..makers.Size()? {
+        let entry = makers.GetAt(index)?;
+        if entry.CompanyId()? == 0x004c {
+            let data = entry.Data()?;
+            return Ok(data.Length()? > 0 && DataReader::FromBuffer(&data)?.ReadByte()? == 0x12);
+        }
+    }
+    Ok(false)
 }
 
 /// The advertised name, or the maker while the device has not said its name.
@@ -230,6 +245,7 @@ fn received(packet: &Packet) -> Result<Option<Heard>, Failure> {
         id,
         label,
         named,
+        rotating: rotating(id) || space == RANDOM && find_my(packet).unwrap_or(false),
     }))
 }
 
@@ -438,9 +454,10 @@ impl Bluetooth {
             id,
             label,
             named,
+            rotating,
         } = heard;
         let device = || Device {
-            rotating: rotating(id),
+            rotating,
             ..Device::from_label(id, &label)
         };
         let full = self.known.len() >= CAPACITY;
@@ -450,7 +467,12 @@ impl Bluetooth {
                 self.found.push(device());
                 self.known.insert(id, Some((label, named)));
             }
-            Some(Some((old, own))) if !label.is_empty() && *old != label && (named || !*own) => {
+            // A short form of the name must not take turns with the complete one.
+            Some(Some((old, own)))
+                if !label.is_empty()
+                    && (named || !*own)
+                    && !(named == *own && old.starts_with(&label)) =>
+            {
                 self.renamed.push(device());
                 (*old, *own) = (label, named);
             }
@@ -476,12 +498,16 @@ impl Source for Bluetooth {
         if self.radio.State().map_err(read_error)? != RadioState::On {
             return Err(Failure::Radio);
         }
-        if self.watcher.Status().map_err(read_error)? != Status::Started
-            || !matches!(
-                self.endpoints.Status().map_err(read_error)?,
-                DeviceWatcherStatus::Started | DeviceWatcherStatus::EnumerationCompleted
-            )
-        {
+        // Both start in the background, and neither goes back to Created.
+        if !matches!(
+            self.watcher.Status().map_err(read_error)?,
+            Status::Created | Status::Started
+        ) || !matches!(
+            self.endpoints.Status().map_err(read_error)?,
+            DeviceWatcherStatus::Created
+                | DeviceWatcherStatus::Started
+                | DeviceWatcherStatus::EnumerationCompleted
+        ) {
             return Err(Failure::Read);
         }
         samples.sort_by_key(|sample| sample.at);

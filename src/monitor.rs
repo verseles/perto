@@ -10,6 +10,8 @@ use std::{collections::BTreeMap, time::Duration};
 
 /// Keep a device on the list through the pauses of a slow advertiser.
 const LISTED: Duration = Duration::from_secs(30);
+/// How long a chosen device may take to show a steady signal before the user is told.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Device {
@@ -50,6 +52,8 @@ pub enum Fit {
     Checking,
     Good,
     Rotating,
+    /// Heard from time to time, with pauses too long to calibrate or to follow.
+    Sparse,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +133,15 @@ impl Snapshot {
             calibration: Calibration::default(),
         }
     }
+
+    pub(crate) fn same_but_list(&self, other: &Self) -> bool {
+        *self
+            == Self {
+                devices: self.devices.clone(),
+                levels: self.levels.clone(),
+                ..other.clone()
+            }
+    }
 }
 
 struct Candidate {
@@ -156,19 +169,17 @@ impl Candidate {
         if self.latest.is_some_and(|last| at <= last) {
             return;
         }
+        let dbm = f32::from(dbm);
         if self.latest.is_none_or(|last| at - last >= FRESH) {
             self.first = at;
             self.count = 0;
+            self.level = dbm;
+        } else {
+            // Follow a hand that brings the device closer, without jumping at every packet.
+            self.level += (dbm - self.level) * 0.4;
         }
         self.latest = Some(at);
         self.count = self.count.saturating_add(1);
-        // Follow a hand that brings the device closer, without jumping at every packet.
-        let dbm = f32::from(dbm);
-        self.level = if self.heard == 0 {
-            dbm
-        } else {
-            self.level + (dbm - self.level) * 0.4
-        };
         self.heard = self.heard.saturating_add(1);
     }
 
@@ -198,6 +209,7 @@ pub struct Monitor<C, R, S> {
     /// Row order, strongest first. It holds still long enough to be clicked.
     order: Vec<u64>,
     ordered: Option<Duration>,
+    chosen_at: Duration,
 }
 
 impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
@@ -215,6 +227,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             status,
             order: Vec::new(),
             ordered: None,
+            chosen_at: Duration::ZERO,
         }
     }
 
@@ -296,12 +309,15 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             .iter()
             .filter(|c| c.listed(now) || Some(c.device.id) == chosen)
             .collect();
+        // The chosen device keeps its row in silence, but an old level is not a signal.
         self.status.levels = listed
             .iter()
+            .filter(|c| c.listed(now))
             .map(|c| (c.device.id, c.level.round() as i16))
             .collect();
         let levels = &self.status.levels;
-        self.order.retain(|id| levels.contains_key(id));
+        self.order
+            .retain(|id| listed.iter().any(|c| c.device.id == *id));
         for candidate in &listed {
             if !self.order.contains(&candidate.device.id) {
                 self.order.push(candidate.device.id);
@@ -312,7 +328,11 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
             .is_none_or(|last| now.saturating_sub(last) >= FRESH)
         {
             // Steps of 6 dB, so two devices on the same desk do not keep trading places.
-            self.order.sort_by_key(|id| -levels[id].div_euclid(6));
+            self.order.sort_by_key(|id| {
+                levels
+                    .get(id)
+                    .map_or(i16::MAX, |level| -level.div_euclid(6))
+            });
             self.ordered = Some(now);
         }
         self.status.devices = self
@@ -330,6 +350,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 _ if device.rotating => Fit::Rotating,
                 Some(Fit::Good) => Fit::Good,
                 _ if heard => Fit::Good,
+                _ if now.saturating_sub(self.chosen_at) >= PATIENCE => Fit::Sparse,
                 _ => Fit::Checking,
             }
         });
@@ -364,6 +385,7 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
                 self.status.preview = None;
                 self.status.selected = Some(candidate.device.clone());
                 self.status.fit = None;
+                self.chosen_at = now;
                 self.status.calibration = Calibration::default();
                 self.policy = Some(Policy::new(Reference::Native(id), self.status.rules));
                 self.update(now, Event::SystemOpened);

@@ -187,6 +187,11 @@ pub(super) fn consent(live: &Snapshot, p: Style) -> El {
     if let Some(reason) = live.limitation {
         return p.help(reason.message()).role("status");
     }
+    if misfit(live)
+        && let Some(text) = fit(live)
+    {
+        return p.help(text).role("status");
+    }
     let active = live.mode == Mode::Armed;
     let text = if active {
         "O sistema pode bloquear esta sessão. Minimizar mantém o monitoramento. Fechar o Perto encerra a detecção."

@@ -95,7 +95,9 @@ impl Event {
                 _ => Self::RadioFault,
             });
         }
-        if new.selected != old.selected && new.selected.is_some() {
+        // The same device may tell its name later. That is not a new choice.
+        let chosen = |s: &Snapshot| s.selected.as_ref().map(|d| d.id);
+        if chosen(new).is_some() && chosen(new) != chosen(old) {
             return Some(Self::Selected);
         }
         if old.paused != new.paused {
@@ -322,6 +324,24 @@ mod tests {
         history.push(options, Event::Paused, 123);
         history.clear();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_late_name_is_not_a_new_selection() {
+        let device = |name: &str| crate::monitor::Device {
+            id: 1,
+            name: name.into(),
+            ..Default::default()
+        };
+        let mut old = Snapshot::new(crate::rules::Rules::default());
+        let mut new = old.clone();
+        new.selected = Some(device("Aparelho BLE"));
+        assert_eq!(Event::transition(&old, &new), Some(Event::Selected));
+        old.selected = new.selected.clone();
+        new.selected = Some(device("Relógio"));
+        assert_eq!(Event::transition(&old, &new), None);
+        new.paused = true;
+        assert_eq!(Event::transition(&old, &new), Some(Event::Paused));
     }
 
     #[test]

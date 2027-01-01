@@ -203,6 +203,11 @@ fn own_device(s: &Dashboard, p: Style) -> El {
         )))
 }
 
+/// The card that turns locking on explains these instead of asking for a calibration.
+fn misfit(live: &Snapshot) -> bool {
+    matches!(live.fit, Some(Fit::Rotating | Fit::Sparse))
+}
+
 fn fit(live: &Snapshot) -> Option<&'static str> {
     Some(match live.fit? {
         Fit::Checking => "Conferindo o sinal deste aparelho…",
@@ -210,6 +215,9 @@ fn fit(live: &Snapshot) -> Option<&'static str> {
         Fit::Good => "Este aparelho serve. Calibre o sinal na mesa e fora dela para poder ativar.",
         Fit::Rotating => {
             "Este aparelho troca de endereço de tempos em tempos e o Perto o perderia de vista. Você pode medir o sinal, mas não ativar o bloqueio. Escolha outro, se puder."
+        }
+        Fit::Sparse => {
+            "O sinal deste aparelho chega com pausas longas demais para calibrar. Aproxime-o ou acenda a tela dele. Se continuar assim, escolha outro."
         }
     })
 }
@@ -246,7 +254,9 @@ fn observation(live: &Snapshot, p: Style) -> El {
             .wrap(),
         );
     }
-    if let Some(text) = fit(live) {
+    if !misfit(live)
+        && let Some(text) = fit(live)
+    {
         list = list.child(p.help(text).key("fit").role("status"));
     }
     // Keep a separate non-truncating identifier, even for long or right-to-left names.

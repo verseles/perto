@@ -12,7 +12,7 @@ use std::{
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// The monitor owns consent. This second check can only veto a request if
@@ -105,7 +105,8 @@ impl Driver<'_> {
         catalog: Vec<Device>,
     ) {
         let mut monitor = Monitor::new(clock, radio, session, catalog, self.rules);
-        let mut previous = None;
+        let mut previous: Option<Snapshot> = None;
+        let mut published = Instant::now();
         while self.active.running.load(Ordering::Acquire) {
             let first = match self.commands.recv_timeout(Duration::from_millis(100)) {
                 Ok(command) => Some(command),
@@ -121,7 +122,13 @@ impl Driver<'_> {
                 continue;
             }
             monitor.tick();
-            if previous.as_ref() != Some(monitor.status()) {
+            // Packets from neighbors arrive all day. Alone, they redraw twice a second.
+            let waiting = published.elapsed() < Duration::from_millis(500)
+                && previous
+                    .as_ref()
+                    .is_some_and(|old| old.same_but_list(monitor.status()));
+            if !waiting && previous.as_ref() != Some(monitor.status()) {
+                published = Instant::now();
                 let snapshot = monitor.status().clone();
                 (self.notify)(snapshot.clone());
                 if matches!(snapshot.mode, Mode::Unavailable(_)) {

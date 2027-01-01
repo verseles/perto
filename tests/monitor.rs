@@ -252,6 +252,30 @@ fn a_device_with_a_rotating_address_can_be_chosen_and_measured_but_never_armed()
 }
 
 #[test]
+fn a_device_heard_too_rarely_is_explained_and_recovers() {
+    let mut rig = Rig::new();
+    for _ in 0..3 {
+        rig.send(1, -50, 1);
+        rig.tick(4);
+    }
+    rig.monitor.command(Command::Select(1));
+    rig.tick(1);
+    assert_eq!(rig.monitor.status().fit, Some(Fit::Checking));
+    for _ in 0..5 {
+        rig.send(1, -50, 1);
+        rig.tick(4);
+    }
+    assert_eq!(rig.monitor.status().fit, Some(Fit::Sparse));
+    assert!(!rig.monitor.status().ready);
+    rig.send(1, -50, 4);
+    assert_eq!(rig.monitor.status().fit, Some(Fit::Good));
+    // In silence the chosen row stays, without a level that looks live.
+    rig.tick(40);
+    assert_eq!(rig.monitor.status().devices.len(), 1);
+    assert!(rig.monitor.status().levels.is_empty());
+}
+
+#[test]
 fn the_list_shows_live_levels_with_the_closest_device_first() {
     let mut rig = Rig::new();
     let order =
