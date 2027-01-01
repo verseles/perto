@@ -1,6 +1,6 @@
 //! Drive the real worker through one departure and one sign-in. This locks the
 //! session it runs in, so it refuses to start outside a container.
-//! Use `scripts/gnome_session.py`, which also supplies a synthetic radio.
+//! Use `scripts/desktop_session.py`, which also supplies a synthetic radio.
 #[cfg(target_os = "linux")]
 fn main() {
     use perto::{

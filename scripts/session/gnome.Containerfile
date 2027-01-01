@@ -12,9 +12,10 @@ RUN (userdel -r ubuntu || true) && useradd -m -u 1000 -s /bin/bash tester \
  && echo tester:tester | chpasswd \
  && mkdir -p /etc/systemd/user/org.gnome.Shell@.service.d
 COPY bluez.conf /etc/dbus-1/system.d/perto-bluez.conf
-COPY session.service radio.service /etc/systemd/system/
-COPY shell.conf /etc/systemd/user/org.gnome.Shell@.service.d/perto.conf
-COPY shell.conf /etc/systemd/user/org.gnome.Shell@wayland.service.d/perto.conf
+COPY gnome.service /etc/systemd/system/session.service
+COPY radio.service /etc/systemd/system/
+COPY gnome.conf /etc/systemd/user/org.gnome.Shell@.service.d/perto.conf
+COPY gnome.conf /etc/systemd/user/org.gnome.Shell@wayland.service.d/perto.conf
 RUN systemctl enable session.service radio.service \
  && systemctl mask getty.target console-getty.service systemd-udevd.service
 CMD ["/sbin/init"]
