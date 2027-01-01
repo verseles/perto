@@ -231,6 +231,7 @@ pub(super) struct Bluetooth {
     removed: i64,
     updated: i64,
     added: i64,
+    last_poll: Duration,
 }
 
 impl Bluetooth {
@@ -377,6 +378,7 @@ impl Bluetooth {
             removed,
             updated,
             added,
+            last_poll: BootClock.now(),
         };
         ble.endpoints.Start().map_err(read_error)?;
         ble.watcher.Start().map_err(read_error)?;
@@ -386,6 +388,12 @@ impl Bluetooth {
 
 impl Source for Bluetooth {
     fn poll(&mut self) -> Result<Vec<Reading>, Failure> {
+        // A frozen process received nothing. That gap says nothing about the device.
+        let now = BootClock.now();
+        if now < self.last_poll || now - self.last_poll >= FRESH {
+            return Err(Failure::Session);
+        }
+        self.last_poll = now;
         if self.overflow.load(Ordering::Acquire) {
             return Err(Failure::Read);
         }

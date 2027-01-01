@@ -198,9 +198,14 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         if matches!(self.status.mode, Mode::Unavailable(_)) {
             return;
         }
-        // A replacement policy would forget the outstanding lock deadline.
-        if self.status.phase == Phase::Pending && matches!(command, Command::Select(_)) {
-            return;
+        if let Command::Select(address) = command {
+            // A replacement policy would forget the outstanding lock deadline. Choosing
+            // the same device again must not disarm it or erase its calibration.
+            let current = self.status.selected.as_ref();
+            if self.status.phase == Phase::Pending || current.is_some_and(|d| d.address == address)
+            {
+                return;
+            }
         }
         let now = self.clock.now();
         match command {
