@@ -158,7 +158,8 @@ to off. **Perto has no telemetry.**
   and its own notification history. The messages contain no device details.
 - **Registrar atividade** stores event types and times on this computer in
   `activity.json`. Choose 1, 7 (default) or 30 days. At most 256 entries
-  are kept. Expiry runs at startup, on updates and every minute while the
+  are kept. A weak or missing signal is recorded only if it leads to a
+  prediction or a lock. Expiry runs at startup, on updates and every minute while the
   app is open. **Ver atividade** lets you review or clear events. Disabling
   recording deletes the file. The simulator's history stays in memory.
 - **Alto contraste**, **Controles maiores** and **Reduzir movimento**

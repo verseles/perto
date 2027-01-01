@@ -162,6 +162,8 @@ struct File {
 pub struct History {
     path: Option<PathBuf>,
     entries: VecDeque<Entry>,
+    /// A departure that has not led to a decision yet. It stays in memory.
+    departure: Option<Entry>,
     error: bool,
 }
 
@@ -229,6 +231,7 @@ impl History {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.departure = None;
         self.error = self.path.as_ref().is_some_and(|path| {
             fs::remove_file(path).is_err_and(|e| e.kind() != io::ErrorKind::NotFound)
         });
@@ -254,8 +257,28 @@ impl History {
         if !options.history || self.error || now < 0 {
             return;
         }
+        let entry = Entry { at: now, event };
+        // A signal near the limit comes and goes all day. Recording every turn would
+        // push the locks and failures out of the list within minutes.
+        match event {
+            Event::Weak | Event::Missing => {
+                self.departure = Some(entry);
+                return;
+            }
+            Event::Cancelled => {
+                self.departure = None;
+                return;
+            }
+            _ => {}
+        }
+        let cause = self.departure.take();
+        if matches!(event, Event::Preview | Event::Requested)
+            && let Some(cause) = cause
+        {
+            self.entries.push_front(cause);
+        }
+        self.entries.push_front(entry);
         self.prune(options.retention, now);
-        self.entries.push_front(Entry { at: now, event });
         self.entries.truncate(MAX_EVENTS);
         self.persist();
     }
@@ -298,6 +321,36 @@ mod tests {
         history.push(options, Event::Paused, 123);
         history.clear();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_wavering_signal_never_evicts_decisions() {
+        let options = Options {
+            history: true,
+            ..Options::default()
+        };
+        let mut history = History::default();
+        history.push(options, Event::Confirmed, 0);
+        for i in 1..1_000 {
+            history.push(options, Event::Weak, i);
+            history.push(options, Event::Cancelled, i);
+        }
+        history.push(options, Event::Missing, 1_000);
+        history.push(options, Event::Requested, 1_010);
+        history.push(options, Event::Weak, 1_020);
+        history.push(options, Event::Paused, 1_021);
+        history.push(options, Event::Preview, 1_022);
+        let kept: Vec<_> = history.entries.iter().map(|e| (e.at, e.event)).collect();
+        assert_eq!(
+            kept,
+            [
+                (1_022, Event::Preview),
+                (1_021, Event::Paused),
+                (1_010, Event::Requested),
+                (1_000, Event::Missing),
+                (0, Event::Confirmed),
+            ]
+        );
     }
 
     #[test]

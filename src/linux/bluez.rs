@@ -96,7 +96,7 @@ pub(super) struct Bluez {
     peer: String,
     adapter: String,
     catalog: Catalog,
-    signals: SubscriptionId,
+    signals: Vec<SubscriptionId>,
     changed: SubscriptionId,
     last_poll: Duration,
     verified: Duration,
@@ -106,9 +106,11 @@ impl Bluez {
     pub(super) fn start(bus: Connection) -> Result<(Self, Vec<Device>), Failure> {
         let changed = watch_owner(&bus, BLUEZ).map_err(failure)?;
         let peer = owner(&bus, BLUEZ).map_err(failure)?;
-        let signals = bus
-            .subscribe(MatchRule::signal().sender(&peer), TIMEOUT)
-            .map_err(failure)?;
+        let signal = || MatchRule::signal().sender(&peer);
+        let mut signals = vec![
+            bus.subscribe(signal().interface(OBJECTS), TIMEOUT)
+                .map_err(failure)?,
+        ];
         let objects: Objects = bus
             .call(
                 Some(&peer),
@@ -121,6 +123,15 @@ impl Bluez {
             .map_err(failure)?;
         let (adapter, catalog) = select(&objects)?;
         let devices = catalog.values().cloned().collect();
+        // BlueZ reports every advertiser nearby. Leave the others on the bus, or a
+        // crowded place fills the queue and stops the monitor.
+        for path in catalog.keys().chain([&adapter]) {
+            let rule = signal()
+                .interface(PROPERTIES)
+                .member("PropertiesChanged")
+                .path(path.as_str());
+            signals.push(bus.subscribe(rule, TIMEOUT).map_err(failure)?);
+        }
         let filter = VarDict::from([
             ("Transport".into(), Value::Str("le".into())),
             ("DuplicateData".into(), Value::Bool(true)),
@@ -174,9 +185,6 @@ impl Bluez {
             return Ok(None);
         }
         let Some(device) = self.catalog.get(path) else {
-            if id(&props).is_some_and(|address| self.catalog.values().any(|d| d.id == address)) {
-                return Err(Failure::Identity);
-            }
             return Ok(None);
         };
         if ["Address", "AddressType", "Paired", "Adapter"]
@@ -272,7 +280,11 @@ impl Source for Bluez {
         }
         let mut readings = Vec::new();
         let mut received = 0;
-        while let Some(message) = self.bus.try_next_signal(self.signals) {
+        while let Some(message) = self
+            .signals
+            .iter()
+            .find_map(|signal| self.bus.try_next_signal(*signal))
+        {
             received += 1;
             if received >= 512 {
                 return Err(Failure::Read);

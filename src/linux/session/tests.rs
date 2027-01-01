@@ -303,6 +303,21 @@ fn bluez_uses_fresh_signals_and_owns_only_its_discovery_session() {
 }
 
 #[test]
+fn bluez_ignores_a_crowd_of_other_advertisers() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    let (mut source, _) = Bluez::start(bus.client()).unwrap();
+    for i in 0..600 {
+        let other = format!("/org/bluez/hci0/dev_{i}");
+        services.emit(&other, DEVICE_IFACE, "RSSI", Value::I16(-40));
+    }
+    services.emit(DEVICE, DEVICE_IFACE, "RSSI", Value::I16(-61));
+    let readings = source.poll().unwrap();
+    assert_eq!(readings.len(), 1);
+    assert_eq!(readings[0].dbm, -61);
+}
+
+#[test]
 fn bluez_disconnect_and_radio_off_are_faults() {
     let bus = Bus::new();
     let services = Services::start(&bus);
@@ -396,6 +411,29 @@ fn a_silent_locker_is_tolerated_for_a_while_and_can_still_be_locked() {
     (state.slow, state.hint, state.active) = ("", true, true);
     drop(state);
     assert!(matches!(&*desktop.notices(true), [Notice::Locked]));
+}
+
+#[test]
+fn silence_between_two_answers_is_not_a_disagreement() {
+    let bus = Bus::new();
+    let services = Services::start(&bus);
+    let mut desktop = services.session(&bus, "GNOME");
+    // The user locks by hand. GNOME sets the hint first and freezes while it draws.
+    services.state.lock().unwrap().hint = true;
+    services.emit(SESSION_PATH, SESSION, "LockedHint", Value::Bool(true));
+    assert!(desktop.notices(false).is_empty());
+    let Ok(local) = &mut desktop.local else {
+        unreachable!()
+    };
+    local.mismatch = local.mismatch.map(|at| at - Duration::from_secs(3));
+    assert!(local.mismatch.is_some());
+    services.state.lock().unwrap().slow = "GetActive";
+    assert!(desktop.notices(false).is_empty());
+    services.state.lock().unwrap().slow = "";
+    services.emit(SESSION_PATH, SESSION, "IdleHint", Value::Bool(true));
+    assert!(desktop.notices(false).is_empty());
+    services.state.lock().unwrap().active = true;
+    assert!(matches!(&*desktop.notices(false), [Notice::Locked]));
 }
 
 #[test]

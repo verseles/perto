@@ -395,6 +395,8 @@ impl Local {
         self.checked = now;
         let hint = self.hint()?;
         let Some(active) = self.saver.active()? else {
+            // Only answers can disagree.
+            self.mismatch = None;
             let start = *self.silent.get_or_insert(now);
             if !pending && now.saturating_sub(start) >= PATIENCE {
                 return Err(Failure::Session);

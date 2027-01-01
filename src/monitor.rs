@@ -241,12 +241,11 @@ impl<C: Clock, R: Source, S: Session> Monitor<C, R, S> {
         if matches!(self.status.mode, Mode::Unavailable(_)) {
             return;
         }
-        if let Command::Select(address) = command {
+        if let Command::Select(id) = command {
             // A replacement policy would forget the outstanding lock deadline. Choosing
             // the same device again must not disarm it or erase its calibration.
             let current = self.status.selected.as_ref();
-            if self.status.phase == Phase::Pending || current.is_some_and(|d| d.address == address)
-            {
+            if self.status.phase == Phase::Pending || current.is_some_and(|d| d.id == id) {
                 return;
             }
         }
