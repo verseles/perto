@@ -307,3 +307,9 @@ fn the_guide_can_be_rehearsed_or_cancelled_at_minimum_size() {
     assert!(rt.state.live.is_none());
     assert!(rt.state.history.entries().is_empty());
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_window_icon_is_a_readable_image() {
+    assert_eq!(rune::set_app_icon(super::ICON), Ok(()));
+}

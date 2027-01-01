@@ -138,6 +138,9 @@ fn app() -> App<Dashboard> {
     .on_key_up_capture(up)
 }
 
+#[cfg(not(target_os = "macos"))]
+const ICON: &[u8] = include_bytes!("../../assets/icon.png");
+
 pub fn run() {
     rune::set_app_id(desktop::ID);
     let app = app();
@@ -146,6 +149,9 @@ pub fn run() {
         app.run();
         return;
     }
+    // The macOS bundle has its own icon. A plain one is not worth stopping for.
+    #[cfg(not(target_os = "macos"))]
+    let _ = rune::set_app_icon(ICON);
     let handle = app.handle();
     let mut state = Dashboard::load();
     state.connect(handle.clone());
