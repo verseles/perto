@@ -21,6 +21,8 @@ SCENES = {
     "opcoes": "history-enable",
     "observacao": "ble-1" if sys.platform == "darwin" else f"ble-{0xAB0000000010}",
     "acessibilidade": "retention-day",
+    "atividade": "clear-history",
+    "ativo": "pause",
 }
 
 

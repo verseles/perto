@@ -73,6 +73,49 @@ fn app() -> App<Dashboard> {
                 }
                 s.live = Some(live);
             }),
+            // Synthetic entries at a fixed time, in memory only.
+            ("atividade", |s| {
+                use perto::activity::Event;
+                s.scene_rules();
+                s.section = Section::Activity;
+                s.prefs.options.history = true;
+                for (i, event) in [
+                    Event::Started,
+                    Event::Selected,
+                    Event::Calibrated,
+                    Event::Armed,
+                    Event::Weak,
+                    Event::Requested,
+                    Event::Confirmed,
+                    Event::Opened,
+                    Event::RadioFault,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let at = 1_790_000_000 + i as i64 * 75;
+                    s.history.push(s.prefs.options, event, at);
+                }
+            }),
+            // An armed monitor as the home screen shows it. No worker exists here.
+            ("ativo", |s| {
+                use perto::{
+                    monitor::{Device, Snapshot},
+                    policy::Phase,
+                };
+                s.scene_home();
+                let mut live = Snapshot::new(s.rules());
+                live.mode = Mode::Armed;
+                live.selected = Some(Device {
+                    id: 1,
+                    name: "Relógio de exemplo com nome longo".into(),
+                });
+                live.rssi = Some(-79);
+                live.phase = Phase::Leaving;
+                live.message = "Sinal fraco. Aguardando o tempo de saída.";
+                live.countdown = Some(7);
+                s.live = Some(live);
+            }),
             ("primeiro-uso", |s| *s = Dashboard::isolated()),
             ("celular", |s| {
                 s.scene_home();
